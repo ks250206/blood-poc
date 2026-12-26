@@ -1,0 +1,119 @@
+namespace serde
+
+pub enum Value {
+    Null
+    Bool(bool)
+    UInt(u64)
+    Int(i64)
+    Float(f64)
+    Text(str)
+    Array(Vec<Value>)
+    Object(Map<str, Value>)
+}
+
+pub struct Error {
+    pub path: str = ""
+    pub reason: str
+}
+
+pub struct Attrs {
+    pub rename: str = ""
+}
+
+/// Derive both directions from one schema, or implement by hand for a custom representation.
+@deriver(serde.derive_codec, attrs: serde.Attrs, uses: [
+    serde.new_object, serde.add_field, serde.read_field, serde.check_object,
+    serde.Object, serde.finish_object, serde.tagged, serde.variant_name,
+    serde.payload, serde.Error
+])
+pub trait Codec {
+    fn serialize(x: Self) -> Value
+    fn deserialize(v: Value) -> Self fails { Error }
+}
+
+// These helpers are public so generated implementations work in downstream packages.
+pub struct Object {
+    priv fields: Map<str, Value>
+}
+
+pub fn new_object() -> Object { Object { fields: Map.new() } }
+
+pub fn add_field<T: Codec>(mut obj: Object, key: str, x: T) {
+    obj.fields.insert(key.clone(), Codec.serialize(x))
+}
+
+pub fn finish_object(move obj: Object) -> Value {
+    .Object(move obj.fields)
+}
+
+pub fn check_object(v: Value) fails { Error } {
+    if !(v is .Object(_)) { fail Error { reason: "expected object" } }
+}
+
+pub fn read_field<T: Codec>(v: Value, key: str, optional: bool) -> T fails { Error } {
+    if v is .Object(fields) {
+        if fields.get_view(key) is .Some(item) {
+            return Codec.deserialize(item) catch {
+                Error { path, reason } => fail Error { path: ".$key$path", reason }
+            }
+        }
+    }
+    if optional { return Codec.deserialize(Value.Null)? }
+    fail Error { path: ".$key", reason: "missing field" }
+}
+
+impl Codec for str {
+    fn serialize(x: str) -> Value { .Text(x.clone()) }
+    fn deserialize(v: Value) -> str fails { Error } {
+        if v is .Text(s) { return s.clone() }
+        fail Error { reason: "expected string" }
+    }
+}
+
+priv fn check_depth(depth: u64) fails { Error } {
+    if depth > 64 { fail Error { reason: "nesting limit exceeded" } }
+}
+
+// Externally tagged enums. The builder inserts tuple fields in declaration order.
+pub fn tagged(name: str, positional: bool, move obj: Object) -> Value {
+    let count = obj.fields.len()
+    if count == 0 { return .Text(name.clone()) }
+    let value = if positional {
+        let items: Vec<Value> = []
+        for i in 0..count {
+            if obj.fields.remove("$i") is .Some(item) { items.push(item.clone()) }
+        }
+        if count == 1 { items.pop() ?? Value.Null } else { Value.Array(move items) }
+    } else { finish_object(move obj) }
+    let result: Map<str, Value> = Map.new()
+    result.insert(name.clone(), move value)
+    .Object(move result)
+}
+
+pub fn variant_name(v: Value) -> str fails { Error } {
+    if v is .Text(name) { return name.clone() }
+    if v is .Object(obj) && obj.len() == 1 { return obj.keys_view()[0].clone() }
+    fail Error { reason: "expected a variant name or single-key object" }
+}
+
+pub fn payload(v: Value, name: str, positional: bool, count: u64) -> Value fails { Error } {
+    if count == 0 && v is .Text(_) { return .Null }
+    if count > 0 && v is .Object(obj) {
+        if obj.get_view(name) is .Some(data) {
+            if !positional {
+                check_object(data)?
+                return data.to_owned()
+            }
+            let fields: Map<str, Value> = Map.new()
+            if count == 1 {
+                fields.insert("0", data.to_owned())
+            } else {
+                let .Array(items) = data else { fail Error { reason: "expected tuple" } }
+                if items.len() != count { fail Error { reason: "wrong tuple length" } }
+                for i in 0..count { fields.insert("$i", items[i].clone()) }
+            }
+            return .Object(move fields)
+        }
+    }
+    fail Error { reason: "invalid variant payload" }
+}

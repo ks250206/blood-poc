@@ -1,0 +1,116 @@
+namespace serde
+
+// The handles come from Codec's @deriver uses list, in declaration order.
+priv fn wire_name(mut names: Vec<str>, attrs: Vec<std.meta.AttrArg>, original: str) -> str fails { std.meta.Refused } {
+    let name = std.meta.attr_str(attrs, "rename", original)?
+    if names.contains(name) {
+        fail std.meta.Refused { field: original.clone(), reason: "duplicate wire key" }
+    }
+    names.push(name.clone())
+    name
+}
+
+priv fn record(
+    mut b: std.meta.Builder, s: std.meta.Schema, fields: Vec<std.meta.Field>,
+    variant: str, tag: str, positional: bool
+) -> (std.meta.Expr, std.meta.Expr) fails { std.meta.Refused } {
+    let target = s.target
+    let make = s.uses[0]
+    let add = s.uses[1]
+    let read = s.uses[2]
+    let check = s.uses[3]
+    let ty = std.meta.push_ty(mut b, .Named { def: s.uses[4], args: [] })
+    let finish = s.uses[5]
+    let tagged_fn = s.uses[6]
+    let payload_fn = s.uses[8]
+    let arg = std.meta.param(mut b, 0)
+    let obj = std.meta.local(mut b, "object")
+    let input = if variant == "" { arg } else { std.meta.local(mut b, "data") }
+    let stmts: Vec<std.meta.Expr> = []
+    let inits: Vec<std.meta.FieldInit> = []
+    let names: Vec<str> = []
+    for f in fields {
+        if positional && !f.attrs.is_empty() {
+            fail std.meta.Refused { field: f.name.clone(), reason: "tuple keys cannot be renamed" }
+        }
+        let name = wire_name(mut names, f.attrs, f.name)?
+        let key = std.meta.str_lit(mut b, name)
+        let field = if variant == "" {
+            std.meta.field_expr(mut b, arg, f.name)
+        } else {
+            std.meta.local(mut b, "part_${f.name}")
+        }
+        let optional = std.meta.bool_lit(mut b, std.meta.is_instance(s, f.ty, "std.Option", 1))
+        let write = quote { $(add)(mut $obj, $key, $field) }
+        stmts.push(write)
+        let value = quote { $(read)($input, $key, $optional)? }
+        inits.push(std.meta.FieldInit { name: f.name.clone(), value })
+    }
+    let init = quote { $(make)() }
+    let name = std.meta.str_lit(mut b, tag)
+    let tuple = std.meta.bool_lit(mut b, positional)
+    let count = std.meta.u64_lit(mut b, fields.len())
+    let result = if variant == "" {
+        quote { $(finish)(move $obj) }
+    } else {
+        quote { $(tagged_fn)($name, $tuple, move $obj) }
+    }
+    let steps = std.meta.block_tail(mut b, stmts, result)
+    let enc = std.meta.let_expr(mut b, "object", ty, init, steps)
+    let dec = if variant == "" {
+        quote {
+            $(check)($arg)?;
+            $target { ..$inits }
+        }
+    } else {
+        let data = quote { $(payload_fn)($arg, $name, $tuple, $count)? }
+        let construct = if positional {
+            std.meta.positional_variant(mut b, target, variant, inits)
+        } else {
+            quote { $target.$variant { ..$inits } }
+        }
+        let value_ty = std.meta.trait_fns(s)?[0].return_type
+        std.meta.let_expr(mut b, "data", value_ty, data, construct)
+    }
+    (enc, dec)
+}
+
+priv fn variants(mut b: std.meta.Builder, s: std.meta.Schema, cases: Vec<std.meta.Variant>) -> (std.meta.Expr, std.meta.Expr) fails { std.meta.Refused } {
+    let arg = std.meta.param(mut b, 0)
+    let name_fn = s.uses[7]
+    let error = s.uses[9]
+    let names: Vec<str> = []
+    let writes: Vec<std.meta.MatchArm> = []
+    let reads: Vec<std.meta.MatchArm> = []
+    for v in cases {
+        let tag = wire_name(mut names, v.attrs, v.name)?
+        let (enc, dec) = record(mut b, s, v.fields, v.name, tag, v.positional)?
+        let pat = std.meta.variant_bind_pat(mut b, s.target, v.name, "part_", v.fields)
+        writes.push(std.meta.arm(mut b, pat, enc))
+        let key = std.meta.str_pat(mut b, tag)
+        reads.push(std.meta.arm(mut b, key, dec))
+    }
+    let unknown = quote { fail $error { path: "", reason: "unknown variant" } }
+    let other = std.meta.wild_pat(mut b)
+    reads.push(std.meta.arm(mut b, other, unknown))
+    let name = quote { $(name_fn)($arg)? }
+    (std.meta.match_expr(mut b, arg, writes), std.meta.match_expr(mut b, name, reads))
+}
+
+@budget(max_steps: 4000000)
+pub fn derive_codec(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    std.meta.check_target_non_linear(s)?
+    if !std.meta.def_attrs(s, s.target).is_empty() {
+        fail std.meta.Refused { field: "", reason: "rename applies to fields and variants" }
+    }
+    let b = std.meta.builder(s)
+    let (enc, dec) = match std.meta.def_info(s, s.target).shape {
+        .Struct { fields, .. } => record(mut b, s, fields, "", "", false)?
+        .Enum { variants: cases, .. } => variants(mut b, s, cases)?
+        _ => fail std.meta.Refused { field: "", reason: "Codec expects a struct or enum" }
+    }
+    std.meta.emit(b, [
+        std.meta.ImplFn { name: "serialize", overflow: .Default, body: enc }
+        std.meta.ImplFn { name: "deserialize", overflow: .Default, body: dec }
+    ])
+}

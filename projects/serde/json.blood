@@ -1,0 +1,89 @@
+namespace serde
+
+pub fn to_json<T: Codec>(x: T) -> str fails { Error } {
+    let out = std.bytes.Bytes.new()
+    write_json(mut out, Codec.serialize(x), 0)?
+    out.to_str() catch { std.Malformed {} => fail Error { reason: "invalid UTF-8" } }
+}
+
+priv fn write_json(mut out: std.bytes.Bytes, v: Value, depth: u64) fails { Error } {
+    check_depth(depth)?
+    match v {
+        .Null => out.push_str("null")
+        .Bool(b) => out.push_str(if b { "true" } else { "false" })
+        .UInt(n) => out.push_u64(n)
+        .Int(n) => out.push_i64(n)
+        .Float(n) => {
+            if !n.is_finite() { fail Error { reason: "non-finite float" } }
+            out.push_str(std.json.encode(n))
+        }
+        .Text(s) => std.json.push_str_with(mut out, s, .{})
+        .Array(seq) => {
+            out.push_byte('[')
+            for i in 0..seq.len() {
+                if i > 0 { out.push_byte(',') }
+                write_json(mut out, seq[i], depth + 1)?
+            }
+            out.push_byte(']')
+        }
+        .Object(obj) => {
+            out.push_byte('{')
+            let first = true
+            for key in obj.keys_view() {
+                if !first { out.push_byte(',') }
+                first = false
+                std.json.push_str_with(mut out, key, .{})
+                out.push_byte(':')
+                if obj.get_view(key) is .Some(item) { write_json(mut out, item, depth + 1)? }
+            }
+            out.push_byte('}')
+        }
+    }
+}
+
+pub fn from_json<T: Codec>(text: str) -> T fails { Error } {
+    let dom = std.json.decode_value_bytes(text, 64) catch {
+        std.json.Bad { at, expected, .. } => fail Error { reason: "JSON byte $at: expected $expected" }
+    }
+    Codec.deserialize(convert_json(dom, 0)?)?
+}
+
+priv fn parse_number(s: str) -> Value fails { Error } {
+    if s.contains(".") || s.contains("e") || s.contains("E") {
+        let n = std.num.parse_f64(s) catch { _ => fail Error { reason: "invalid float" } }
+        if !n.is_finite() { fail Error { reason: "non-finite float" } }
+        return .Float(n)
+    }
+    if s.starts_with("-") {
+        let n = std.num.parse_i64(s) catch { _ => fail Error { reason: "i64 overflow" } }
+        return .Int(n)
+    }
+    let n = std.num.parse_u64(s) catch { _ => fail Error { reason: "u64 overflow" } }
+    .UInt(n)
+}
+
+priv fn convert_json(node: std.json.Value, depth: u64) -> Value fails { Error } {
+    check_depth(depth)?
+    match node {
+        .Null => .Null
+        .Bool(b) => .Bool(b)
+        .Str(s) => .Text(s.clone())
+        .Number(n) => parse_number(n.text)?
+        .List(items) => {
+            let out: Vec<Value> = Vec.with_capacity(items.len())
+            for i in 0..items.len() {
+                out.push(convert_json(items.get(i), depth + 1)?)
+            }
+            .Array(move out)
+        }
+        .Object { keys, values } => {
+            let out: Map<str, Value> = Map.new()
+            for i in 0..keys.len() {
+                let key = keys.get(i)
+                if out.contains(key) { fail Error { path: ".$key", reason: "duplicate key" } }
+                out.insert(key.clone(), convert_json(values.get(i), depth + 1)?)
+            }
+            .Object(move out)
+        }
+    }
+}

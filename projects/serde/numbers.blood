@@ -1,0 +1,77 @@
+namespace serde
+
+impl Codec for u8 {
+    fn serialize(x: u8) -> Value { .UInt(x.to_u64()) }
+    fn deserialize(v: Value) -> u8 fails { Error } {
+        let n: u64 = Codec.deserialize(v)?
+        if n > std.u8.MAX.to_u64() {
+            fail Error { reason: "out of range for u8" }
+        }
+        n.to_u8()
+    }
+}
+
+impl Codec for u16 {
+    fn serialize(x: u16) -> Value { .UInt(x.to_u64()) }
+    fn deserialize(v: Value) -> u16 fails { Error } {
+        let n: u64 = Codec.deserialize(v)?
+        if n > std.u16.MAX.to_u64() {
+            fail Error { reason: "out of range for u16" }
+        }
+        n.to_u16()
+    }
+}
+
+impl Codec for u32 {
+    fn serialize(x: u32) -> Value { .UInt(x.to_u64()) }
+    fn deserialize(v: Value) -> u32 fails { Error } {
+        let n: u64 = Codec.deserialize(v)?
+        if n > std.u32.MAX.to_u64() {
+            fail Error { reason: "out of range for u32" }
+        }
+        n.to_u32()
+    }
+}
+
+impl Codec for i8 {
+    fn serialize(x: i8) -> Value { .Int(x.to_i64()) }
+    fn deserialize(v: Value) -> i8 fails { Error } {
+        let n: i64 = Codec.deserialize(v)?
+        if n < std.i8.MIN.to_i64() || n > std.i8.MAX.to_i64() {
+            fail Error { reason: "out of range for i8" }
+        }
+        n.to_i8()
+    }
+}
+
+impl Codec for i16 {
+    fn serialize(x: i16) -> Value { .Int(x.to_i64()) }
+    fn deserialize(v: Value) -> i16 fails { Error } {
+        let n: i64 = Codec.deserialize(v)?
+        if n < std.i16.MIN.to_i64() || n > std.i16.MAX.to_i64() {
+            fail Error { reason: "out of range for i16" }
+        }
+        n.to_i16()
+    }
+}
+
+impl Codec for i32 {
+    fn serialize(x: i32) -> Value { .Int(x.to_i64()) }
+    fn deserialize(v: Value) -> i32 fails { Error } {
+        let n: i64 = Codec.deserialize(v)?
+        if n < std.i32.MIN.to_i64() || n > std.i32.MAX.to_i64() {
+            fail Error { reason: "out of range for i32" }
+        }
+        n.to_i32()
+    }
+}
+
+impl Codec for f32 {
+    fn serialize(x: f32) -> Value { .Float(x.to_f64()) }
+    fn deserialize(v: Value) -> f32 fails { Error } {
+        let n: f64 = Codec.deserialize(v)?
+        let result = n.to_f32()
+        if !result.is_finite() { fail Error { reason: "out of range for f32" } }
+        result
+    }
+}

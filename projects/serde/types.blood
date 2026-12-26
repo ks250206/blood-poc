@@ -1,0 +1,92 @@
+namespace serde
+
+impl Codec for Value {
+    fn serialize(x: Value) -> Value { x.clone() }
+    fn deserialize(v: Value) -> Value fails { Error } { v.clone() }
+}
+
+impl Codec for bool {
+    fn serialize(x: bool) -> Value { .Bool(x) }
+    fn deserialize(v: Value) -> bool fails { Error } {
+        if v is .Bool(b) { return b }
+        fail Error { reason: "expected bool" }
+    }
+}
+
+impl Codec for u64 {
+    fn serialize(x: u64) -> Value { .UInt(x) }
+    fn deserialize(v: Value) -> u64 fails { Error } {
+        if v is .UInt(n) { return n }
+        if v is .Int(n) && n >= 0 { return n.to_u64() }
+        fail Error { reason: "expected u64" }
+    }
+}
+
+impl Codec for i64 {
+    fn serialize(x: i64) -> Value { .Int(x) }
+    fn deserialize(v: Value) -> i64 fails { Error } {
+        if v is .Int(n) { return n }
+        if v is .UInt(n) && n <= std.i64.MAX.to_u64() { return n.to_i64() }
+        fail Error { reason: "expected i64" }
+    }
+}
+
+impl Codec for f64 {
+    fn serialize(x: f64) -> Value { .Float(x) }
+    fn deserialize(v: Value) -> f64 fails { Error } {
+        match v {
+            .Float(n) => n
+            .UInt(n) => n.to_f64()
+            .Int(n) => n.to_f64()
+            _ => fail Error { reason: "expected number" }
+        }
+    }
+}
+
+impl<T: Codec> Codec for Option<T> {
+    fn serialize(x: Option<T>) -> Value {
+        if x is .Some(item) { return Codec.serialize(item) }
+        .Null
+    }
+    fn deserialize(v: Value) -> Option<T> fails { Error } {
+        if v is .Null { return .None }
+        .Some(Codec.deserialize(v)?)
+    }
+}
+
+impl<T: Codec> Codec for Vec<T> {
+    fn serialize(x: Vec<T>) -> Value {
+        let items: Vec<Value> = Vec.with_capacity(x.len())
+        for item in x { items.push(Codec.serialize(item)) }
+        .Array(move items)
+    }
+    fn deserialize(v: Value) -> Vec<T> fails { Error } {
+        let .Array(items) = v else { fail Error { reason: "expected array" } }
+        let out: Vec<T> = Vec.with_capacity(items.len())
+        for i in 0..items.len() {
+            let item: T = Codec.deserialize(items[i]) catch {
+                Error { path, reason } => fail Error { path: "[$i]$path", reason }
+            }
+            out.push(move item)
+        }
+        out
+    }
+}
+
+impl<T: Codec> Codec for Map<str, T> {
+    fn serialize(x: Map<str, T>) -> Value {
+        let out: Map<str, Value> = Map.new()
+        for key in x.keys_view() {
+            if x.get_view(key) is .Some(item) { out.insert(key.clone(), Codec.serialize<T>(item)) }
+        }
+        .Object(move out)
+    }
+    fn deserialize(v: Value) -> Map<str, T> fails { Error } {
+        let .Object(fields) = v else { fail Error { reason: "expected object" } }
+        let out: Map<str, T> = Map.new()
+        for key in fields.keys_view() {
+            out.insert(key.clone(), read_field<T>(v, key, false)?)
+        }
+        out
+    }
+}

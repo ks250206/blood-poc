@@ -1,0 +1,141 @@
+namespace serde
+
+/// Definite-length CBOR with text keys, integers and finite binary64 floats.
+pub fn to_cbor<T: Codec>(x: T) -> Vec<u8> fails { Error } {
+    let out = std.bytes.Bytes.new()
+    write_cbor(mut out, Codec.serialize(x), 0)?
+    std.bytes.Bytes.into_vec(move out)
+}
+
+priv fn head(mut out: std.bytes.Bytes, base: u8, n: u64) {
+    if n < 24 {
+        out.push_byte(base + n.to_u8())
+    } else if n <= 255 {
+        out.push_byte(base + 24)
+        out.push_byte(n.to_u8())
+    } else if n <= 65535 {
+        out.push_byte(base + 25)
+        out.push_u16_be(n.to_u16())
+    } else if n <= 0xffffffff {
+        out.push_byte(base + 26)
+        out.push_u32_be(n.to_u32())
+    } else {
+        out.push_byte(base + 27)
+        out.push_u64_be(n)
+    }
+}
+
+priv fn cbor_string(mut out: std.bytes.Bytes, s: str) {
+    head(mut out, 0x60, s.len())
+    out.push_str(s)
+}
+
+priv fn write_cbor(mut out: std.bytes.Bytes, v: Value, depth: u64) fails { Error } {
+    check_depth(depth)?
+    match v {
+        .Null => out.push_byte(0xf6)
+        .Bool(b) => out.push_byte(if b { 0xf5 } else { 0xf4 })
+        .UInt(n) => head(mut out, 0, n)
+        .Int(n) => {
+            if n < 0 { head(mut out, 0x20, (-1 - n).to_u64()) }
+            else { head(mut out, 0, n.to_u64()) }
+        }
+        .Float(n) => {
+            if !n.is_finite() { fail Error { reason: "non-finite float" } }
+            out.push_byte(0xfb)
+            out.push_u64_be(n.to_bits())
+        }
+        .Text(s) => cbor_string(mut out, s)
+        .Array(seq) => {
+            head(mut out, 0x80, seq.len())
+            for item in seq { write_cbor(mut out, item, depth + 1)? }
+        }
+        .Object(obj) => {
+            head(mut out, 0xa0, obj.len())
+            for key in obj.keys_view() {
+                cbor_string(mut out, key)
+                if obj.get_view(key) is .Some(item) { write_cbor(mut out, item, depth + 1)? }
+            }
+        }
+    }
+}
+
+pub fn from_cbor<T: Codec>(bytes: [u8]) -> T fails { Error } {
+    let at: u64 = 0
+    let v = read_cbor(bytes, mut at, 0)?
+    if at != bytes.len() { fail Error { reason: "trailing CBOR at byte $at" } }
+    Codec.deserialize(v)?
+}
+
+priv fn argument(bytes: [u8], mut at: u64, info: u8) -> u64 fails { Error } {
+    if info < 24 { return info.to_u64() }
+    let width: u64 = match info {
+        24 => 1
+        25 => 2
+        26 => 4
+        27 => 8
+        _ => fail Error { reason: "reserved or indefinite CBOR length" }
+    }
+    if width > bytes.len() - at { fail Error { reason: "truncated CBOR at byte $at" } }
+    let n: u64 = 0
+    for i in 0..width {
+        n = (n << 8) | bytes[at + i].to_u64()
+    }
+    at += width
+    n
+}
+
+priv fn read_cbor(bytes: [u8], mut at: u64, depth: u64) -> Value fails { Error } {
+    check_depth(depth)?
+    if at >= bytes.len() { fail Error { reason: "truncated CBOR at byte $at" } }
+    let tag = bytes[at]
+    at += 1
+    if tag == 0xf4 { return .Bool(false) }
+    if tag == 0xf5 { return .Bool(true) }
+    if tag == 0xf6 { return .Null }
+    let n = argument(bytes, mut at, tag & 31)?
+    if tag == 0xfb {
+        let x = std.f64.from_bits(n)
+        if !x.is_finite() { fail Error { reason: "non-finite float" } }
+        return .Float(x)
+    }
+    // Check lower bounds before any allocation or offset addition.
+    let left = bytes.len() - at
+    match tag >> 5 {
+        0 => .UInt(n)
+        1 => {
+            if n > std.i64.MAX.to_u64() { fail Error { reason: "i64 overflow" } }
+            .Int(-1 - n.to_i64())
+        }
+        3 => {
+            if n > left { fail Error { reason: "truncated text at byte $at" } }
+            let text = std.text.from_utf8_slice(bytes[at..at + n]) catch {
+                std.Malformed {} => fail Error { reason: "invalid UTF-8 at byte $at" }
+            }
+            at += n
+            .Text(move text)
+        }
+        4 => {
+            if n > left { fail Error { reason: "truncated array at byte $at" } }
+            let items: Vec<Value> = []
+            for _ in 0..n { items.push(read_cbor(bytes, mut at, depth + 1)?) }
+            .Array(move items)
+        }
+        5 => {
+            if n > left / 2 { fail Error { reason: "truncated map at byte $at" } }
+            let fields: Map<str, Value> = Map.new()
+            for _ in 0..n {
+                if at >= bytes.len() || bytes[at] >> 5 != 3 {
+                    fail Error { reason: "expected text key at byte $at" }
+                }
+                let .Text(key) = read_cbor(bytes, mut at, depth + 1)? else {
+                    fail Error { reason: "expected text key" }
+                }
+                if fields.contains(key) { fail Error { path: ".$key", reason: "duplicate key" } }
+                fields.insert(key.clone(), read_cbor(bytes, mut at, depth + 1)?)
+            }
+            .Object(move fields)
+        }
+        _ => fail Error { reason: "unsupported CBOR type" }
+    }
+}

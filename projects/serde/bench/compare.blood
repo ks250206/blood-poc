@@ -1,0 +1,81 @@
+namespace serde.bench
+
+@derive(serde.Codec, std.Json, std.Eq)
+priv struct User {
+    id: u64
+    active: bool
+    name: str
+    labels: Vec<str>
+    rating: i64
+}
+
+priv fn sample() -> User {
+    User { id: 12345, active: true, name: "山田", labels: ["blood", "serde"], rating: -3 }
+}
+
+test "benchmark samples encode the same record" {
+    let x = sample()
+    let json = serde.to_json(x)?
+    let bytes = serde.to_cbor(x)?
+    assert json == std.json.encode(x)
+    assert serde.from_json<User>(json)? == x
+    assert serde.from_cbor<User>(bytes)? == x
+    assert std.json.decode<User>(json)? == x
+}
+
+pub fn bench_std_encode(mut b: std.perf.Bencher) -> u64 {
+    let x = sample()
+    let sum: u64 = 0
+    while b.step() { sum += std.json.encode(x).len() }
+    sum
+}
+
+pub fn bench_std_decode(mut b: std.perf.Bencher) -> u64 {
+    let s = std.json.encode(sample())
+    let sum: u64 = 0
+    while b.step() {
+        let x = std.json.decode<User>(s) ?? return 0
+        sum += x.id
+    }
+    sum
+}
+
+pub fn bench_json_encode(mut b: std.perf.Bencher) -> u64 {
+    let x = sample()
+    let sum: u64 = 0
+    while b.step() {
+        let s = serde.to_json(x) ?? return 0
+        sum += s.len()
+    }
+    sum
+}
+
+pub fn bench_json_decode(mut b: std.perf.Bencher) -> u64 {
+    let s = std.json.encode(sample())
+    let sum: u64 = 0
+    while b.step() {
+        let x = serde.from_json<User>(s) ?? return 0
+        sum += x.id
+    }
+    sum
+}
+
+pub fn bench_cbor_encode(mut b: std.perf.Bencher) -> u64 {
+    let x = sample()
+    let sum: u64 = 0
+    while b.step() {
+        let s = serde.to_cbor(x) ?? return 0
+        sum += s.len()
+    }
+    sum
+}
+
+pub fn bench_cbor_decode(mut b: std.perf.Bencher) -> u64 {
+    let s = serde.to_cbor(sample()) ?? return 0
+    let sum: u64 = 0
+    while b.step() {
+        let x = serde.from_cbor<User>(s) ?? return 0
+        sum += x.id
+    }
+    sum
+}
