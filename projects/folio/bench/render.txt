@@ -1,0 +1,4 @@
+name                median ns/iter  p95 ns/iter  peak RSS
+---------------------------------------------------------
+folio.bench_render           26412        46293   1.6 MiB
+bench: 1 benchmark (-O3)

@@ -1,0 +1,94 @@
+namespace folio
+
+priv fn script() -> str {
+    r##"
+const {page, root} = document.body.dataset;
+const current = Number(page);
+const el = s => document.querySelector(s);
+function link(text, href) {
+  const a = document.createElement('a');
+  a.textContent = text;
+  a.href = href;
+  return a;
+}
+function chapterLink(i, prefix = '') {
+  const {title, path} = chapters[i];
+  return link(prefix + title, root + path.split('/').map(encodeURIComponent).join('/'));
+}
+const pages = el('#pages');
+const input = el('input[type=search]');
+function filter() {
+  const q = input.value.trim().toLowerCase();
+  const list = document.createDocumentFragment();
+  chapters.forEach(({title, path}, i) => {
+    if (!(title + ' ' + path).toLowerCase().includes(q)) return;
+    const a = chapterLink(i);
+    if (i === current) a.setAttribute('aria-current', 'page');
+    list.append(a);
+  });
+  pages.replaceChildren(list.childNodes.length ? list : '該当なし');
+}
+filter();
+input.addEventListener('input', filter);
+const button = el('header button');
+button.onclick = () => {
+  const open = el('#menu').classList.toggle('open');
+  button.setAttribute('aria-expanded', String(open));
+  if (open) input.focus();
+};
+const headings = document.querySelectorAll('article h2, article h3');
+if (headings.length) el('aside').textContent = 'このページの内容';
+headings.forEach((h, i) => {
+  if (!h.id) h.id = 'section-' + i;
+  const a = link(h.textContent, '#' + encodeURIComponent(h.id));
+  a.className = h.localName;
+  el('aside').append(a);
+});
+if (current > 0 && current < chapters.length) el('footer').append(chapterLink(current - 1, '← '));
+if (current + 1 < chapters.length) el('footer').append(chapterLink(current + 1, '次へ → '));
+"##
+}
+
+priv fn stylesheet() -> str {
+    r##"
+:root { color-scheme:light dark; --bg:#fff; --ink:#212b3c; --muted:#566378; --line:#dce3eb; --soft:#f3f7fa; --brand:#096d65 }
+@media(prefers-color-scheme:dark) {
+  :root { --bg:#111722; --ink:#edf2fa; --muted:#b4bfd2; --line:#303a47; --soft:#192431; --brand:#6cdeca }
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.85 system-ui,sans-serif; overflow-wrap:anywhere }
+a { color:var(--brand); text-underline-offset:4px }
+header { display:flex; justify-content:space-between; position:sticky; top:0; background:var(--bg); padding:0 5%; height:64px; align-items:center; border-bottom:1px solid var(--line) }
+header a { font-size:20px; font-weight:750; text-decoration:none; color:inherit }
+header b { color:var(--brand); margin-right:6px }
+button,input { background:var(--soft); color:inherit; border:1px solid var(--line); border-radius:8px; padding:10px 14px; font:inherit }
+button { display:none }
+input { width:100%; margin-bottom:16px }
+.layout { width:90%; margin:auto; max-width:1360px; display:grid; grid-template-columns:230px minmax(0,1fr) 200px; gap:5%; padding:42px 0 }
+nav,aside { position:sticky; top:92px; align-self:start; max-height:calc(100vh - 115px); overflow:auto; font-size:14px }
+nav a,aside a { display:block; text-decoration:none; color:var(--muted); padding:6px 12px; border-radius:6px }
+nav a:hover,aside a:hover,[aria-current] { background:var(--soft); color:var(--brand) }
+[aria-current] { font-weight:700 }
+aside { border-left:1px solid var(--line); padding-left:12px }
+aside .h3 { padding-left:24px }
+h1,h2,h3 { line-height:1.4; letter-spacing:-.025em; scroll-margin-top:90px }
+h1 { font-size:2.3rem; margin-top:0 }
+h2 { margin-top:2em; border-top:1px solid var(--line); padding-top:1em }
+pre,code { background:var(--soft); border-radius:6px; font: .92em/1.7 ui-monospace,monospace }
+code { padding:2px 5px }
+pre { padding:18px; overflow:auto }
+pre code { font-size:inherit; padding:0 }
+blockquote { margin:1em 0; padding-left:1em; border-left:3px solid var(--brand); color:var(--muted) }
+img { max-width:100% }
+table { display:block; overflow:auto; border-collapse:collapse }
+th,td { border:1px solid var(--line); padding:6px 14px }
+footer { display:flex; justify-content:space-between; gap:24px; border-top:1px solid var(--line); margin-top:3rem; padding:18px 0 }
+@media(max-width:1050px) { aside { display:none } .layout { grid-template-columns:210px minmax(0,1fr) } }
+@media(max-width:740px) {
+  button,nav.open { display:block }
+  nav { display:none; position:static; margin-bottom:2em }
+  .layout { display:block; padding-top:24px }
+  h1 { font-size:1.9rem }
+}
+"##
+}

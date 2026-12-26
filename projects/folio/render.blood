@@ -1,0 +1,67 @@
+namespace folio
+
+priv fn escape(s: str) -> str {
+    s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}
+
+// Only visit anchors emitted by md. Raw HTML and code are escaped by the renderer.
+pub fn fragment(markdown: str) -> str {
+    let html = md.to_html(markdown)
+    let prefix = "<a href=\""
+    let out = ""
+    let cursor: u64 = 0
+    let copied: u64 = 0
+    while cursor < html.len() {
+        let start = html.find_from(prefix, cursor) ?? html.len()
+        if start == html.len() { break }
+        let url = start + prefix.len()
+        cursor = html.find_from("\"", url) ?? html.len()
+        let target = html[url..cursor]
+        let end = std.num.min(target.find("#") ?? target.len(), target.find("?") ?? target.len())
+        let path = target[0..end]
+        if path.ends_with(".md") && !path.contains(":") && !path.starts_with("//") {
+            out.push(html[copied..url + end - 3])
+            out.push(".html")
+            copied = url + end
+        }
+    }
+    if copied == 0 { return html }
+    out.push(html[copied..html.len()])
+    out
+}
+
+pub struct Page {
+    pub site: str
+    pub title: str
+    pub root: str = ""
+    pub index: u64 = 0
+    pub lang: str = "ja"
+}
+
+/// Render one document. root is the relative URL prefix of the shared assets.
+pub fn render(markdown: str, page: Page) -> str {
+    layout(fragment(markdown), page)
+}
+
+priv fn layout(body: str, page: Page) -> str {
+    let site = escape(page.site)
+    let title = escape(page.title)
+    let root = escape(page.root)
+    """
+    <!doctype html>
+    <html lang="${escape(page.lang)}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>$title · $site</title>
+    <link rel="stylesheet" href="${root}folio.css">
+    <script defer src="${root}folio.js"></script>
+    <body data-page="${page.index}" data-root="$root">
+    <header><a href="${root}index.html"><b aria-hidden="true">❖</b> $site</a>
+    <button type="button" aria-controls="menu" aria-expanded="false">目次</button></header>
+    <div class="layout">
+    <nav id="menu" aria-label="ドキュメント"><input type="search" placeholder="タイトルを検索" aria-label="タイトルを検索"><div id="pages"></div></nav>
+    <main><article>$body</article><footer></footer></main>
+    <aside></aside>
+    </div></body></html>
+    """
+}

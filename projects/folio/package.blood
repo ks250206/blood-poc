@@ -1,0 +1,7 @@
+Package {
+    name: "folio"
+    version: "0.1.0"
+    toolchain: "0.0.23"
+    entry: "folio.main"
+    deps: [Dep { name: "md", source: .Blood }]
+}

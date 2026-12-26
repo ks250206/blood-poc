@@ -1,0 +1,77 @@
+namespace folio
+
+test "rewrite document URLs, preserving fragments, queries, code and external links" {
+    let html = fragment("[a](../guide.md?q=x#demo) [b](日本.md) [c](https://example.org/x.md) [d](//site/x.md) `[a](a.md)`")
+    assert html.contains("../guide.html?q=x#demo")
+    assert html.contains(".html\">b</a>")
+    assert html.contains("https://example.org/x.md")
+    assert html.contains("//site/x.md")
+    assert html.contains("<code>[a](a.md)</code>")
+}
+
+test "escape metadata, raw HTML and unsafe links" {
+    let page = Page { title: "a & b", site: "<site>", lang: "ja\" test" }
+    let html = render("<script>alert(1)</script>\n\n[bad](javascript:alert)", page)
+    assert html.contains("a &amp; b · &lt;site&gt;")
+    assert html.contains("ja&quot; test")
+    assert !html.contains("<script>alert")
+    assert !html.contains("href=\"javascript:")
+}
+
+test "build a nested site with sorted navigation and a home page" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("docs/a/b")?
+        std.sys.write_text("docs/index.md", "# 目次\n")?
+        std.sys.write_text("docs/a/b/demo.md", "# Demo\n\n[Home](../../index.md)")?
+        std.sys.write_text("docs/.draft.md", "Draft")?
+        std.sys.write_text("docs/SUMMARY.md", "Summary")?
+        let report = build("docs", "public", "Book")?
+        assert report.pages == 2
+        let nav = std.sys.Fs.read_text("public/folio.js")?
+        assert nav.find("目次")? < nav.find("Demo")?
+        let html = std.sys.Fs.read_text("public/a/b/demo.html")?
+        assert html.contains("../../folio.css")
+        assert html.contains("../../index.html")
+        assert html.contains("data-page=\"1\"")
+    }
+}
+
+test "reject an empty source" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("empty")?
+        let result = try { build("empty", "out", "Book")? } catch {
+            BuildError.Empty => Report { pages: 0, bytes: 0 }
+            _ => ?
+        }
+        assert result.pages == 0
+        assert !std.sys.Fs.exists("out")?
+    }
+}
+
+test "synthesize an escaped index for nested sources without a home" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("src/topic")?
+        std.sys.write_text("src/topic/a#b.md", "# <intro>")?
+        let report = build("src", "out", "Notes")?
+        assert report.pages == 1
+        let landing = std.sys.Fs.read_text("out/index.html")?
+        assert landing.contains("./topic/a%23b.html")
+        assert landing.contains("&lt;intro&gt;")
+        assert std.sys.Fs.exists("out/topic/a#b.html")?
+    }
+}
+
+test "reject invalid UTF-8 with the source path" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("src")?
+        std.sys.Fs.write("src/bad.md", [255])?
+        let invalid = try {
+            let _ = build("src", "out", "Test")?
+            false
+        } catch {
+            BuildError.InvalidText { path } => path == "src/bad.md"
+            _ => ?
+        }
+        assert invalid
+    }
+}

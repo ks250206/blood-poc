@@ -1,0 +1,42 @@
+namespace folio
+
+// Match the default ten sections of bench/run.py. Setup precedes b.step().
+priv fn sample() -> str {
+    let doc = "# Chapter 000000\n"
+    for n in 0..10 {
+        doc.push(r##"
+## Example {n}
+
+Use **Folio** to read [the guide](index.md) and `render()`.
+日本語の段落とリンクを含むサンプルです。Requests must be smaller than 2 MiB.
+
+- Read the source
+- Generate HTML
+- Check the result
+
+```text
+if count < 10 && count > 0 then print("ready")
+```
+
+| Option | Default |
+| --- | --- |
+| title | Guide |
+| lang | ja |
+"##.replace("{n}", "$n"))
+    }
+    doc
+}
+
+test "benchmark size matches the CLI fixture" {
+    assert sample().len() == 3557
+}
+
+pub fn bench_render(mut b: std.perf.Bencher) -> u64 {
+    let source = sample()
+    let page = Page { site: "Guide", title: "Chapter 000000" }
+    let total: u64 = 0
+    while b.step() {
+        total += render(source, page).len()
+    }
+    total
+}
