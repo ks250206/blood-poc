@@ -78,6 +78,15 @@ else
   echo "SKIP: OxCaml 5.4.0+ox switch not ready yet"
 fi
 
+echo "=== 12. Shiki v0.13.0 (Stage 2 Native AOT + WASI p1 + WasmGC) ==="
+if command -v shiki >/dev/null 2>&1; then
+  shiki build "$ROOT/langs/shiki/bench.shiki" --target native --pipeline core -o "$OUT/native/shiki"
+  shiki build "$ROOT/langs/shiki/wasm_all.shiki" --target wasm --pipeline core -o "$OUT/wasm/shiki.wasm"
+  shiki build "$ROOT/langs/shiki/wasm_all.shiki" --target wasm-gc --pipeline core -o "$OUT/wasm/shiki-gc.wasm"
+else
+  echo "SKIP: shiki not on PATH"
+fi
+
 echo "=== Create stripped copies for size comparison ==="
 for bin in "$OUT/native/"*; do
   name="$(basename "$bin")"

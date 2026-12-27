@@ -37,6 +37,8 @@ LANG_META = {
     "cpp":        ("C++ (Clang 18)",   "#2563eb"),
     "rust":       ("Rust (1.100)",     "#ea580c"),
     "blood":      ("Blood (0.0.24)",   "#dc2626"),
+    "shiki":      ("Shiki (0.13.0)",   "#4f46e5"),
+    "shiki-gc":   ("Shiki (WasmGC)",   "#818cf8"),
     "zig":        ("Zig (0.17.1)",     "#f59e0b"),
     "odin":       ("Odin (2026-12)",   "#0284c7"),
     "v":          ("V (0.5.3)",        "#0891b2"),
@@ -48,8 +50,8 @@ LANG_META = {
     "nodejs":     ("Node.js (V8 22)",  "#65a30d"),
 }
 
-NATIVE_ORDER = ["asm", "cpp", "rust", "blood", "zig", "odin", "v", "go", "moonbit", "ocaml", "oxcaml", "nodejs"]
-WASM_ORDER   = ["asm", "cpp", "rust", "blood", "zig", "odin", "v", "go", "moonbit", "moonbit-gc", "ocaml"]
+NATIVE_ORDER = ["asm", "cpp", "rust", "blood", "shiki", "zig", "odin", "v", "go", "moonbit", "ocaml", "oxcaml", "nodejs"]
+WASM_ORDER   = ["asm", "cpp", "rust", "blood", "shiki", "shiki-gc", "zig", "odin", "v", "go", "moonbit", "moonbit-gc", "ocaml"]
 
 BENCH_TITLES = {
     "sieve":     "Sieve of Eratosthenes\nO(N log log N)",
@@ -87,7 +89,7 @@ def make_fig1_overview():
 
     # Panel A: Geometric mean slowdown vs C++ Native
     ax = axes[0]
-    langs = [l for l in ["asm", "cpp", "rust", "blood", "zig", "odin", "v", "go", "moonbit", "moonbit-gc", "ocaml", "oxcaml", "nodejs"]
+    langs = [l for l in ["asm", "cpp", "rust", "blood", "shiki", "shiki-gc", "zig", "odin", "v", "go", "moonbit", "moonbit-gc", "ocaml", "oxcaml", "nodejs"]
              if l in DATA["native"] or l in DATA["wasm"]]
     nat_vals, wasm_vals = [], []
     for l in langs:
@@ -109,7 +111,7 @@ def make_fig1_overview():
             bar = ax.barh(y[i] - h/2, nat_vals[i], height=h, color="#2563eb", alpha=0.9, label="Native" if i == 0 else "")
             ax.text(nat_vals[i] * 1.05, y[i] - h/2, f"{nat_vals[i]:.2f}x", va="center", fontsize=7.5, color="#1e3a8a")
         if wasm_vals[i] is not None:
-            bar = ax.barh(y[i] + h/2, wasm_vals[i], height=h, color="#ea580c", alpha=0.85, label="WASM (V8)" if i == 0 else "")
+            bar = ax.barh(y[i] + h/2, wasm_vals[i], height=h, color="#ea580c", alpha=0.85, label="WASM" if i == 0 else "")
             ax.text(wasm_vals[i] * 1.05, y[i] + h/2, f"{wasm_vals[i]:.2f}x", va="center", fontsize=7.5, color="#9a3412")
 
     ax.set_xscale("log")
@@ -146,7 +148,7 @@ def make_fig1_overview():
             txt_color = "white" if v > 8.0 else "#111827"
             ax2.text(j, i, f"{v:.2f}x", ha="center", va="center", fontsize=8, fontweight="bold" if v <= 1.15 else "normal", color=txt_color)
 
-    fig.suptitle("12-Language Native & WebAssembly Performance Overview", fontsize=13, fontweight="bold")
+    fig.suptitle("13-Language Native & WebAssembly Performance Overview", fontsize=13, fontweight="bold")
     fig.tight_layout(rect=[0, 0, 1, 0.95])
     fig.savefig(FIG_DIR / "01_overview_speed.png")
     plt.close(fig)
@@ -156,13 +158,13 @@ def make_fig1_overview():
 # ------------------------------------------------------------------
 def make_fig2_per_workload():
     benches = DATA["benchmarks"]
-    fig, axes = plt.subplots(2, 3, figsize=(15, 9.2))
+    fig, axes = plt.subplots(2, 3, figsize=(15, 9.6))
     axes_flat = axes.flatten()
 
     for idx, b in enumerate(benches):
         ax = axes_flat[idx]
         max_n = str(b["scales"][-1]["n"])
-        langs = [l for l in ["asm", "cpp", "rust", "blood", "zig", "odin", "v", "go", "moonbit", "moonbit-gc", "ocaml", "oxcaml", "nodejs"]
+        langs = [l for l in ["asm", "cpp", "rust", "blood", "shiki", "shiki-gc", "zig", "odin", "v", "go", "moonbit", "moonbit-gc", "ocaml", "oxcaml", "nodejs"]
                  if (l in DATA["native"] and max_n in DATA["native"][l].get(b["name"], {})) or
                     (l in DATA["wasm"] and max_n in DATA["wasm"][l].get(b["name"], {}))]
         y = np.arange(len(langs))
@@ -178,21 +180,21 @@ def make_fig2_per_workload():
             if wv:
                 ms = wv / 1e6
                 max_ms = max(max_ms, ms)
-                ax.barh(y[i] + h/2, ms, height=h, color="#ea580c", alpha=0.85, label="WASM (V8)" if (idx == 0 and i == 0) else "")
+                ax.barh(y[i] + h/2, ms, height=h, color="#ea580c", alpha=0.85, label="WASM" if (idx == 0 and i == 0) else "")
         ax.set_xscale("log")
         ax.set_yticks(y)
-        ax.set_yticklabels([LANG_META[l][0] for l in langs], fontsize=8)
+        ax.set_yticklabels([LANG_META[l][0] for l in langs], fontsize=7.8)
         ax.invert_yaxis()
         ax.set_xlabel("Median Time (ms, log scale)")
         ax.set_title(f"{b['label']} (n={b['scales'][-1]['n']:,})")
 
     # 6th panel: WASM / Native overhead ratio heatmap
     ax6 = axes_flat[5]
-    common = [l for l in ["asm", "cpp", "rust", "blood", "zig", "odin", "v", "go", "moonbit", "moonbit-gc", "ocaml"] if l in DATA["wasm"]]
+    common = [l for l in WASM_ORDER if l in DATA["wasm"]]
     bnames = [b["name"] for b in benches]
     omat = np.zeros((len(common), len(bnames)))
     for i, l in enumerate(common):
-        nat_id = "moonbit" if l == "moonbit-gc" else l
+        nat_id = "moonbit" if l == "moonbit-gc" else ("shiki" if l == "shiki-gc" else l)
         for j, b in enumerate(benches):
             max_n = str(b["scales"][-1]["n"])
             nv = DATA["native"].get(nat_id, {}).get(b["name"], {}).get(max_n, {}).get("median_ns")
@@ -202,7 +204,7 @@ def make_fig2_per_workload():
     ax6.set_xticks(range(len(bnames)))
     ax6.set_xticklabels(bnames, rotation=20, ha="right", fontsize=8)
     ax6.set_yticks(range(len(common)))
-    ax6.set_yticklabels([LANG_META[l][0] for l in common], fontsize=8)
+    ax6.set_yticklabels([LANG_META[l][0] for l in common], fontsize=7.8)
     ax6.set_title("WASM / Native Ratio (1.0x = equal)")
     for i in range(len(common)):
         for j in range(len(bnames)):
@@ -241,7 +243,7 @@ def make_fig3_sizes():
     ax.invert_yaxis()
     ax.set_xlabel("Native ELF Binary Size (KiB, log scale)")
     ax.set_title("A. Native Executable Size (Unstripped vs Stripped)")
-    ax.legend(loc="lower right")
+    ax.legend(loc="upper right")
     ax.set_xlim(5, max(raw_kb) * 3.5)
 
     # WASM sizes (raw vs gzip -9)
@@ -261,8 +263,8 @@ def make_fig3_sizes():
     ax2.invert_yaxis()
     ax2.set_xlabel("WebAssembly Module Size (KiB, log scale)")
     ax2.set_title("B. WebAssembly Size (Raw .wasm vs gzip -9)")
-    ax2.legend(loc="lower right")
-    ax2.set_xlim(0.5, max(w_raw) * 6.0)
+    ax2.legend(loc="upper right")
+    ax2.set_xlim(0.5, max(w_raw) * 9.0)
 
     fig.suptitle("Binary & WebAssembly Footprint Comparison (All 5 Kernels Included)", fontsize=13, fontweight="bold")
     fig.tight_layout(rect=[0, 0, 1, 0.94])
@@ -357,6 +359,7 @@ def make_fig5_alpha_and_pareto():
     ax2 = axes[1]
     SHORT = {
         "asm": "Asm (WAT)", "cpp": "C++", "rust": "Rust", "blood": "Blood",
+        "shiki": "Shiki WASI", "shiki-gc": "Shiki GC",
         "zig": "Zig", "odin": "Odin", "v": "V", "go": "Go",
         "moonbit": "MoonBit", "moonbit-gc": "MoonBit GC", "ocaml": "OCaml",
     }
@@ -369,9 +372,11 @@ def make_fig5_alpha_and_pareto():
         "blood":      (16, 18),
         "zig":        (18, -12),
         "moonbit":    (10, 4),
+        "shiki":      (10, 8),
+        "shiki-gc":   (-108, 18),
         "v":          (10, -4),
-        "ocaml":      (10, 4),
-        "go":         (-68, 12),
+        "ocaml":      (12, -16),
+        "go":         (-86, 14),
     }
     for l in WASM_ORDER:
         if l not in DATA["wasm"] or l not in DATA["sizes"]["wasm"]: continue

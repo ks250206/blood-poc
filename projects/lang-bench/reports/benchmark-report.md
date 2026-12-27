@@ -1,8 +1,8 @@
-# 12 言語 × Native & WebAssembly 同一ロジック ベンチマーク比較レポート
+# 13 言語 × Native & WebAssembly 同一ロジック ベンチマーク比較レポート
 
-**Blood / Assembler (x86-64・WAT) / C++ / Rust / Go / Node.js / MoonBit / Zig / Odin / V / OCaml / OxCaml** の全 12 言語について、**外部ライブラリ不使用・100% 同一アルゴリズム**の 5 種類のベンチマーク（各 4 スケール = 計 20 計測点）を実装し、**Native 実行速度・WebAssembly 実行速度（Node.js V8 & Wasmtime AOT）・スケール特性（実測計算量指数 $\alpha$）・バイナリ／WASM サイズ**を横断計測した。
+**Blood / Shiki / Assembler (x86-64・WAT) / C++ / Rust / Go / Node.js / MoonBit / Zig / Odin / V / OCaml / OxCaml** の全 13 言語について、**外部ライブラリ不使用・100% 同一アルゴリズム**の 5 種類のベンチマーク（各 4 スケール = 計 20 計測点）を実装し、**Native 実行速度・WebAssembly 実行速度（Node.js V8 & Wasmtime AOT）・スケール特性（実測計算量指数 $\alpha$）・バイナリ／WASM サイズ**を横断計測した。
 
-> **正しさの検証**: 全言語・全ターゲット・全 20 スケールで C++ Native 基準の 64-bit 決定論的チェックサムと **100% ビット完全一致**を確認済み。
+> **正しさの検証**: 全 13 言語・全ターゲット・全 20 スケールで C++ Native 基準の 64-bit 決定論的チェックサムと **100% ビット完全一致**を確認済み。
 
 ---
 
@@ -12,7 +12,7 @@
 - **CPU / OS**: Intel Xeon Platinum 8581C @ 2.10 GHz (4 vCPU, L1d 96 KiB / L2 4 MiB / L3 260 MiB), Ubuntu 24.04 Linux x86-64
 - **計測方式**:
   - **Native**: 各バイナリ内部で `CLOCK_MONOTONIC`（ナノ秒精度）によりカーネル実行時間のみを計測（プロセス起動費を除外）。各スケールでウォームアップ後に反復計測（小〜中スケール 11〜15 回、最大スケール 5〜7 回）し、**中央値**を採用。
-  - **WASM (主計測: Node.js v22.23.5 / V8 TurboFan)**: 1 回インスタンス化したのち、同一プロトコルで `process.hrtime.bigint()` 計測（起動費ゼロ）。
+  - **WASM (主計測: Node.js v22.23.5 / V8 TurboFan)**: 1 回インスタンス化したのち、同一プロトコルでナノ秒精度計測（起動費ゼロ）。Shiki WasmGC は公式 `host.mjs` 上で `Clock.monotonic_nanos()` によりカーネル内部計測、Shiki WASI p1 は Wasmtime AOT 上で同じくカーネル内部計測を実施。
   - **WASM (クロスチェック: Wasmtime 52.0.1 / Cranelift AOT)**: `wasmtime compile` で事前コンパイルした `.cwasm` を最大スケールで実行。
   - **メモリ公平性**: `nqueens`・`chacha20` はヒープ確保ゼロ。`sieve`・`matmul`・`quicksort` は毎回配列の初期化〜計算〜検証をすべて計測対象に含めつつ、OS `mmap` ページフォルト揺らぎを抑えるためバッファ再利用（WASM では線形メモリ再利用）を行う。
 
@@ -22,6 +22,7 @@
 | **C++** | Ubuntu Clang 18.1.3 | Native: `-O3 -march=native` / WASM: `--target=wasm32 -O3 -msimd128 -mbulk-memory -nostdlib` |
 | **Rust** | rustc 1.100.0 | Native: `-C opt-level=3 -C lto=fat -C codegen-units=1 -C panic=abort -C target-cpu=native` / WASM: `no_std +simd128` |
 | **Blood** | blood 0.0.24 (LLVM/Clang 18) | Native: `blood build --release` / WASM: `--emit cdylib --target wasm32-unknown-unknown` (ゼロ `unsafe`) |
+| **Shiki** | shiki 0.13.0 (Stage 2 セルフホスト, `--pipeline core`) | Native: `--target native` (Cranelift AOT) / WASM: `--target wasm` (WASI p1 / Wasmtime) & `--target wasm-gc` (V8) |
 | **Zig** | zig 0.17.1 | Native: `-O ReleaseFast -mcpu=native` / WASM: `-target wasm32-freestanding -mcpu=generic+simd128 -O ReleaseFast` |
 | **Odin** | odin dev-2026-12a | Native: `-o:speed -microarch:native` / WASM: `-target:freestanding_wasm32 -o:speed` + `wasm-ld` |
 | **V** | V 0.5.3 | Native: `-prod -cc clang -cflags "-O3 -march=native"` / WASM: `-b wasm -prod` (実験的 SSA WASM バックエンド) |
@@ -49,11 +50,11 @@
 
 ### 総合スピード・レース（ボールのバウンド速度 ＝ 相対スループット $1 / \text{GeoMean}$）
 
-![12-Language Bouncing Balls Speed Race](figures/00_bouncing_balls_race.gif)
+![13-Language Bouncing Balls Speed Race](figures/00_bouncing_balls_race.gif)
 
-![12-Language Native & WebAssembly Performance Overview](figures/01_overview_speed.png)
+![13-Language Native & WebAssembly Performance Overview](figures/01_overview_speed.png)
 
-| 言語 | Native 幾何平均 (vs C++ Native) | WASM (V8) 幾何平均 (vs C++ Native) | Wasmtime AOT 幾何平均 (vs C++ Native) | WASM(V8) / Native 比 |
+| 言語 | Native 幾何平均 (vs C++ Native) | WASM 主計測 幾何平均 (vs C++ Native) | Wasmtime AOT 幾何平均 (vs C++ Native) | WASM / Native 比 |
 | :--- | ---: | ---: | ---: | ---: |
 | **Odin (2026-12)** | **0.86×** | **1.38×** | 1.62× | 1.61× |
 | **Rust (1.100)** | **0.88×** | **1.20×** | 1.28× | 1.37× |
@@ -68,6 +69,10 @@
 | **OCaml (5.4.0)** | 2.06× | 4.50× | — | 2.19× |
 | **Node.js (V8 22)** | 2.08× | — | — | — |
 | **V (0.5.3)** | 2.20× | 9.82× | 11.07× | 4.46× |
+| **Shiki (WasmGC)** | — | 4.99× | — | 0.99× |
+| **Shiki (0.13.0)** | 5.02× | 7.89× * | 7.89× | 1.57× |
+
+*注: WASM 主計測は Node.js V8 実行値。`*` 付きの Shiki WASI p1 (`shiki.wasm`) は Wasmtime 52 AOT 計測値（V8 上の Shiki は `Shiki (WasmGC)` = `4.99×`）。*
 
 ---
 
@@ -83,6 +88,8 @@
 | **C++ (Clang 18)** | 20.8 KiB | 18.4 KiB | 3.6 KiB | 1.9 KiB |  |
 | **Rust (1.100)** | 1.90 MiB | 303.6 KiB | 6.7 KiB | 3.4 KiB |  |
 | **Blood (0.0.24)** | 158.7 KiB | 158.7 KiB | 9.6 KiB | 4.6 KiB |  |
+| **Shiki (0.13.0)** | 801.1 KiB | 782.2 KiB | 170.7 KiB | 21.1 KiB | WASI p1 (Wasmtime 52 AOT) |
+| **Shiki (WasmGC)** | — | — | 41.8 KiB | 10.5 KiB | WasmGC (Node.js V8) |
 | **Zig (0.17.1)** | 3.83 MiB | 530.6 KiB | 20.2 KiB | 9.2 KiB |  |
 | **Odin (2026-12)** | 286.2 KiB | 266.2 KiB | 4.3 KiB | 2.3 KiB |  |
 | **V (0.5.3)** | 1.32 MiB | 1.15 MiB | 13.8 KiB | 7.6 KiB |  |
@@ -111,6 +118,7 @@
 | C++ (Clang 18) | 6.5 µs | 92.4 µs | 1.248 ms | 49.47 ms | 1.00× |
 | Rust (1.100) | 6.1 µs | 88.6 µs | 1.305 ms | 47.22 ms | 0.95× |
 | Blood (0.0.24) | 16.4 µs | 185.9 µs | 2.512 ms | 62.83 ms | 1.27× |
+| Shiki (0.13.0) | 318.0 µs | 3.568 ms | 38.60 ms | 444.8 ms | 8.99× |
 | Zig (0.17.1) | 8.5 µs | 167.4 µs | 2.182 ms | 57.13 ms | 1.15× |
 | Odin (2026-12) | 6.2 µs | 88.5 µs | 1.252 ms | **47.03 ms** | 0.95× |
 | V (0.5.3) | 29.6 µs | 363.0 µs | 3.568 ms | 86.31 ms | 1.74× |
@@ -122,12 +130,14 @@
 
 #### WebAssembly (Node.js V8 + Wasmtime AOT 最大スケール)
 
-| 言語 | n=10,000 | n=100,000 | n=1,000,000 | n=10,000,000 | V8 比 (vs C++ WASM) | Wasmtime AOT (max N) | WASM(V8) / Native |
+| 言語 | n=10,000 | n=100,000 | n=1,000,000 | n=10,000,000 | 比 (vs C++ WASM) | Wasmtime AOT (max N) | WASM / Native |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Assembler (x86-64 / WAT) | 35.3 µs | 174.0 µs | 1.987 ms | **53.92 ms** | 0.94× | 71.37 ms | 0.85× |
 | C++ (Clang 18) | 30.5 µs | 154.2 µs | 1.730 ms | 57.40 ms | 1.00× | 58.61 ms | 1.16× |
 | Rust (1.100) | 28.8 µs | 144.8 µs | 1.882 ms | 55.75 ms | 0.97× | 61.50 ms | 1.18× |
 | Blood (0.0.24) | 45.4 µs | 232.0 µs | 2.636 ms | 64.25 ms | 1.12× | 71.07 ms | 1.02× |
+| Shiki (WASI p1 / Wasmtime) | 175.1 µs | 1.748 ms | 24.90 ms | 376.9 ms | 6.57× | 376.9 ms | 0.85× |
+| Shiki (WasmGC / V8) | 110.2 µs | 1.248 ms | 17.56 ms | 188.5 ms | 3.28× | — | 0.42× |
 | Zig (0.17.1) | 23.9 µs | 129.5 µs | 1.658 ms | 55.11 ms | 0.96× | 70.90 ms | 0.96× |
 | Odin (2026-12) | 41.4 µs | 209.7 µs | 2.460 ms | 56.59 ms | 0.99× | 75.54 ms | 1.20× |
 | V (0.5.3) | 681.7 µs | 7.197 ms | 76.56 ms | 1111.5 ms | 19.36× | 830.1 ms | 12.88× |
@@ -148,6 +158,7 @@
 | C++ (Clang 18) | 43.5 µs | 416.4 µs | 3.247 ms | 35.46 ms | 1.00× |
 | Rust (1.100) | 82.7 µs | 576.8 µs | 4.025 ms | 32.94 ms | 0.93× |
 | Blood (0.0.24) | 81.5 µs | 533.9 µs | 3.294 ms | 34.58 ms | 0.98× |
+| Shiki (0.13.0) | 474.9 µs | 4.360 ms | 34.11 ms | 221.2 ms | 6.24× |
 | Zig (0.17.1) | 89.3 µs | 826.1 µs | 5.411 ms | 57.90 ms | 1.63× |
 | Odin (2026-12) | 73.2 µs | 507.3 µs | 2.653 ms | **26.33 ms** | 0.74× |
 | V (0.5.3) | 1.378 ms | 9.131 ms | 68.02 ms | 667.9 ms | 18.84× |
@@ -159,12 +170,14 @@
 
 #### WebAssembly (Node.js V8 + Wasmtime AOT 最大スケール)
 
-| 言語 | n=64 | n=128 | n=256 | n=512 | V8 比 (vs C++ WASM) | Wasmtime AOT (max N) | WASM(V8) / Native |
+| 言語 | n=64 | n=128 | n=256 | n=512 | 比 (vs C++ WASM) | Wasmtime AOT (max N) | WASM / Native |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Assembler (x86-64 / WAT) | 112.7 µs | 997.5 µs | 7.582 ms | 73.44 ms | 1.25× | 124.3 ms | 1.22× |
 | C++ (Clang 18) | 75.7 µs | 683.7 µs | 5.525 ms | 58.86 ms | 1.00× | 66.10 ms | 1.66× |
 | Rust (1.100) | 91.1 µs | 737.3 µs | 5.580 ms | 56.22 ms | 0.96× | 73.01 ms | 1.71× |
 | Blood (0.0.24) | 103.7 µs | 745.9 µs | 5.458 ms | **55.25 ms** | 0.94× | 61.26 ms | 1.60× |
+| Shiki (WASI p1 / Wasmtime) | 1.773 ms | 11.99 ms | 114.7 ms | 953.6 ms | 16.20× | 953.6 ms | 4.31× |
+| Shiki (WasmGC / V8) | 1.437 ms | 10.17 ms | 76.32 ms | 774.6 ms | 13.16× | — | 3.50× |
 | Zig (0.17.1) | 131.5 µs | 1.140 ms | 9.225 ms | 81.98 ms | 1.39× | 88.42 ms | 1.42× |
 | Odin (2026-12) | 220.8 µs | 1.673 ms | 12.66 ms | 120.3 ms | 2.04× | 175.3 ms | 4.57× |
 | V (0.5.3) | 13.30 ms | 95.42 ms | 724.7 ms | 5329.1 ms | 90.53× | 4316.9 ms | 7.98× |
@@ -185,6 +198,7 @@
 | C++ (Clang 18) | 19.7 µs | 569.2 µs | 6.407 ms | 92.66 ms | 1.00× |
 | Rust (1.100) | 33.9 µs | 644.4 µs | 7.760 ms | 82.48 ms | 0.89× |
 | Blood (0.0.24) | 39.3 µs | 730.9 µs | 8.392 ms | 99.73 ms | 1.08× |
+| Shiki (0.13.0) | 86.7 µs | 1.291 ms | 14.95 ms | 219.0 ms | 2.36× |
 | Zig (0.17.1) | 47.9 µs | 549.4 µs | 7.584 ms | 86.90 ms | 0.94× |
 | Odin (2026-12) | 28.8 µs | 535.0 µs | 7.740 ms | **79.41 ms** | 0.86× |
 | V (0.5.3) | 76.3 µs | 1.193 ms | 12.72 ms | 183.7 ms | 1.98× |
@@ -196,12 +210,14 @@
 
 #### WebAssembly (Node.js V8 + Wasmtime AOT 最大スケール)
 
-| 言語 | n=1,000 | n=10,000 | n=100,000 | n=1,000,000 | V8 比 (vs C++ WASM) | Wasmtime AOT (max N) | WASM(V8) / Native |
+| 言語 | n=1,000 | n=10,000 | n=100,000 | n=1,000,000 | 比 (vs C++ WASM) | Wasmtime AOT (max N) | WASM / Native |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Assembler (x86-64 / WAT) | 35.3 µs | 582.9 µs | 6.785 ms | 105.6 ms | 1.30× | 94.85 ms | 1.22× |
 | C++ (Clang 18) | 61.8 µs | 668.3 µs | 7.470 ms | **81.40 ms** | 1.00× | 112.3 ms | 0.88× |
 | Rust (1.100) | 77.1 µs | 681.1 µs | 8.049 ms | 103.0 ms | 1.27× | 106.0 ms | 1.25× |
 | Blood (0.0.24) | 61.0 µs | 712.6 µs | 8.735 ms | 98.21 ms | 1.21× | 111.3 ms | 0.98× |
+| Shiki (WASI p1 / Wasmtime) | 337.8 µs | 4.148 ms | 28.41 ms | 293.8 ms | 3.61× | 293.8 ms | 1.34× |
+| Shiki (WasmGC / V8) | 349.9 µs | 1.448 ms | 15.88 ms | 171.4 ms | 2.11× | — | 0.78× |
 | Zig (0.17.1) | 81.0 µs | 801.0 µs | 9.283 ms | 85.53 ms | 1.05× | 119.9 ms | 0.98× |
 | Odin (2026-12) | 61.9 µs | 675.4 µs | 7.821 ms | 92.34 ms | 1.13× | 112.1 ms | 1.16× |
 | V (0.5.3) | 821.2 µs | 10.69 ms | 115.0 ms | 1307.8 ms | 16.07× | 1055.7 ms | 7.12× |
@@ -222,6 +238,7 @@
 | C++ (Clang 18) | 236.3 µs | 1.120 ms | 5.715 ms | 31.42 ms | 1.00× |
 | Rust (1.100) | 219.3 µs | 1.104 ms | 5.338 ms | 30.90 ms | 0.98× |
 | Blood (0.0.24) | 254.0 µs | 1.423 ms | 7.493 ms | 41.77 ms | 1.33× |
+| Shiki (0.13.0) | 434.0 µs | 2.042 ms | 10.51 ms | 57.87 ms | 1.84× |
 | Zig (0.17.1) | 202.2 µs | 865.7 µs | 4.584 ms | 28.69 ms | 0.91× |
 | Odin (2026-12) | 220.0 µs | 916.1 µs | 5.520 ms | 30.68 ms | 0.98× |
 | V (0.5.3) | 217.7 µs | 1.088 ms | 5.231 ms | 27.50 ms | 0.88× |
@@ -233,12 +250,14 @@
 
 #### WebAssembly (Node.js V8 + Wasmtime AOT 最大スケール)
 
-| 言語 | n=10 | n=11 | n=12 | n=13 | V8 比 (vs C++ WASM) | Wasmtime AOT (max N) | WASM(V8) / Native |
+| 言語 | n=10 | n=11 | n=12 | n=13 | 比 (vs C++ WASM) | Wasmtime AOT (max N) | WASM / Native |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Assembler (x86-64 / WAT) | 314.2 µs | 1.540 ms | 8.027 ms | 43.88 ms | 1.23× | 45.08 ms | 1.60× |
 | C++ (Clang 18) | 237.4 µs | 1.270 ms | 6.517 ms | 35.56 ms | 1.00× | 46.90 ms | 1.13× |
 | Rust (1.100) | 288.1 µs | 1.402 ms | 7.251 ms | 40.98 ms | 1.15× | 46.06 ms | 1.33× |
 | Blood (0.0.24) | 266.3 µs | 1.293 ms | 6.845 ms | 41.43 ms | 1.17× | 45.90 ms | 0.99× |
+| Shiki (WASI p1 / Wasmtime) | 482.4 µs | 2.339 ms | 12.28 ms | 66.47 ms | 1.87× | 66.47 ms | 1.15× |
+| Shiki (WasmGC / V8) | 293.1 µs | 1.425 ms | 7.401 ms | 40.80 ms | 1.15× | — | 0.71× |
 | Zig (0.17.1) | 223.5 µs | 1.119 ms | 6.513 ms | 35.20 ms | 0.99× | 37.56 ms | 1.23× |
 | Odin (2026-12) | 264.5 µs | 1.285 ms | 7.537 ms | 41.94 ms | 1.18× | 36.80 ms | 1.37× |
 | V (0.5.3) | 425.9 µs | 2.090 ms | 11.72 ms | 62.34 ms | 1.75× | 81.80 ms | 2.27× |
@@ -259,6 +278,7 @@
 | C++ (Clang 18) | 92.5 µs | 1.930 ms | 30.65 ms | 121.0 ms | 1.00× |
 | Rust (1.100) | 97.8 µs | 1.603 ms | 25.31 ms | **82.38 ms** | 0.68× |
 | Blood (0.0.24) | 109.7 µs | 1.778 ms | 23.76 ms | 91.79 ms | 0.76× |
+| Shiki (0.13.0) | 1.529 ms | 24.45 ms | 376.9 ms | 1585.9 ms | 13.10× |
 | Zig (0.17.1) | 91.4 µs | 1.509 ms | 21.30 ms | 102.7 ms | 0.85× |
 | Odin (2026-12) | 99.1 µs | 1.672 ms | 24.35 ms | 96.64 ms | 0.80× |
 | V (0.5.3) | 103.4 µs | 1.581 ms | 27.25 ms | 109.8 ms | 0.91× |
@@ -270,12 +290,14 @@
 
 #### WebAssembly (Node.js V8 + Wasmtime AOT 最大スケール)
 
-| 言語 | n=1,024 | n=16,384 | n=262,144 | n=1,048,576 | V8 比 (vs C++ WASM) | Wasmtime AOT (max N) | WASM(V8) / Native |
+| 言語 | n=1,024 | n=16,384 | n=262,144 | n=1,048,576 | 比 (vs C++ WASM) | Wasmtime AOT (max N) | WASM / Native |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Assembler (x86-64 / WAT) | 123.3 µs | 1.970 ms | 32.98 ms | 121.5 ms | 0.63× | 123.8 ms | 1.06× |
 | C++ (Clang 18) | 150.6 µs | 2.477 ms | 39.98 ms | 192.7 ms | 1.00× | 187.6 ms | 1.59× |
 | Rust (1.100) | 112.3 µs | 1.846 ms | 29.36 ms | 118.4 ms | 0.61× | 97.88 ms | 1.44× |
 | Blood (0.0.24) | 110.0 µs | 1.816 ms | 29.06 ms | 116.0 ms | 0.60× | 125.8 ms | 1.26× |
+| Shiki (WASI p1 / Wasmtime) | 2.634 ms | 42.53 ms | 690.0 ms | 2694.6 ms | 13.98× | 2694.6 ms | 1.70× |
+| Shiki (WasmGC / V8) | 1.455 ms | 23.86 ms | 483.9 ms | 1867.4 ms | 9.69× | — | 1.18× |
 | Zig (0.17.1) | 92.4 µs | 1.512 ms | 23.14 ms | **97.34 ms** | 0.51× | 123.5 ms | 0.95× |
 | Odin (2026-12) | 112.0 µs | 1.852 ms | 28.71 ms | 119.3 ms | 0.62× | 127.5 ms | 1.23× |
 | V (0.5.3) | 117.3 µs | 1.748 ms | 31.36 ms | 116.7 ms | 0.61× | 332.0 ms | 1.06× |
@@ -302,6 +324,7 @@
 | C++ (Clang 18) | **1.28** *(0.9925)* | **3.20** *(0.9992)* | **1.21** *(0.9951)* | **1.03** *(0.9994)* |
 | Rust (1.100) | **1.28** *(0.9943)* | **2.87** *(0.9996)* | **1.12** *(0.9973)* | **0.98** *(0.9993)* |
 | Blood (0.0.24) | **1.19** *(0.9956)* | **2.88** *(0.9963)* | **1.13** *(0.9981)* | **0.97** *(0.9998)* |
+| Shiki (0.13.0) | **1.05** *(1.0000)* | **2.96** *(0.9986)* | **1.13** *(0.9996)* | **1.00** *(1.0000)* |
 | Zig (0.17.1) | **1.26** *(0.9981)* | **3.07** *(0.9982)* | **1.09** *(0.9998)* | **1.00** *(0.9994)* |
 | Odin (2026-12) | **1.28** *(0.9935)* | **2.79** *(0.9960)* | **1.15** *(0.9975)* | **0.99** *(0.9999)* |
 | V (0.5.3) | **1.14** *(0.9948)* | **2.97** *(0.9981)* | **1.12** *(0.9992)* | **1.01** *(0.9999)* |
@@ -311,7 +334,7 @@
 | OxCaml (5.4.0+ox) | **1.12** *(0.9964)* | **3.01** *(0.9997)* | **1.13** *(0.9998)* | **1.03** *(1.0000)* |
 | Node.js (V8 22) | **0.89** *(0.9344)* | **2.99** *(0.9995)* | **0.91** *(0.9830)* | **1.01** *(0.9991)* |
 
-### 5.2 WebAssembly (V8) 実測べき指数 $\alpha$ ($R^2$)
+### 5.2 WebAssembly 実測べき指数 $\alpha$ ($R^2$)
 
 | 言語 | `sieve` | `matmul` | `quicksort` | `chacha20` |
 | :--- | :---: | :---: | :---: | :---: |
@@ -319,6 +342,8 @@
 | C++ (Clang 18) | **1.09** *(0.9724)* | **3.18** *(0.9994)* | **1.04** *(1.0000)* | **1.03** *(0.9996)* |
 | Rust (1.100) | **1.10** *(0.9759)* | **3.07** *(0.9992)* | **1.05** *(0.9987)* | **1.00** *(1.0000)* |
 | Blood (0.0.24) | **1.05** *(0.9795)* | **3.00** *(0.9984)* | **1.07** *(1.0000)* | **1.00** *(1.0000)* |
+| Shiki (WASI p1 / Wasmtime) | **1.12** *(0.9986)* | **3.05** *(0.9990)* | **0.97** *(0.9977)* | **1.00** *(1.0000)* |
+| Shiki (WasmGC / V8) | **1.08** *(0.9996)* | **3.01** *(0.9984)* | **0.91** *(0.9875)* | **1.04** *(0.9997)* |
 | Zig (0.17.1) | **1.12** *(0.9758)* | **3.09** *(0.9999)* | **1.01** *(0.9997)* | **1.00** *(0.9999)* |
 | Odin (2026-12) | **1.05** *(0.9807)* | **3.02** *(0.9993)* | **1.06** *(0.9999)* | **1.00** *(1.0000)* |
 | V (0.5.3) | **1.07** *(0.9990)* | **2.89** *(1.0000)* | **1.06** *(0.9997)* | **1.00** *(0.9998)* |
@@ -331,29 +356,28 @@
 
 ## 6. 詳細分析と主な発見事項
 
-### 6.1 Blood (0.0.24) の現在地 — ゼロ `unsafe` でシステム言語トップ層に肉薄
-- **Native 総合 `1.06×`（全 12 言語中 4 位）**: `matmul(512)` では `34.58 ms`（C++ `35.46 ms` を上回る `0.98×`）、`chacha20(1M)` では `91.79 ms`（C++ `121.0 ms` 比 `0.76×`、全言語中 2 位）を記録。`@overflow(wrap)` による明示的ラッピング演算と LLVM コード生成が極めて有効に機能している。
-- **WebAssembly 総合 `1.22×`（V8 3 位）/ Wasmtime AOT `1.35×`（2 位）**: V8 上では C++ WASM（`1.25×`）や手書き WAT（`1.29×`）を上回り、`matmul(512)` では **V8（`55.25 ms`）・Wasmtime（`61.26 ms`）の両ランタイムで全 WASM 中 1 位**を獲得。
-- **フットプリントの優秀さ**: Native（strip 後）は **`158.7 KiB`**（Odin `266 KiB`・MoonBit `300 KiB`・Rust `304 KiB`・Zig `531 KiB` より小型）、WASM もアロケータ内蔵・ゼロ `unsafe` で **`9.6 KiB`（gzip `4.6 KiB`）** と非常に小さい。
-
-### 6.2 Native トップ層（Odin / Rust / C++ / Blood / Zig / Assembler）の差を生む要因
-- **Odin (`0.86×`, 1 位) と Rust (`0.88×`, 2 位)**: いずれも LLVM バックエンドで AVX2/AVX-512 自動ベクトル化が `matmul` に強く効いた（Odin `26.33 ms`、Rust `32.94 ms`）。Rust は `chacha20` で `82.38 ms`（全言語最速）、Odin は `sieve`（`47.03 ms`）・`matmul`（`26.33 ms`）・`quicksort`（`79.41 ms`）の 3 種目で Native 最速。
+### 6.1 Native トップ層（Odin / Rust / C++ / Blood / Zig / Assembler）の差を生む要因
+- **Odin (`0.86×`, 1 位) と Rust (`0.88×`, 2 位)**: いずれも LLVM バックエンドで AVX2/AVX-512 自動ベクトル化が `matmul` に強く効いた（Odin `26.33 ms`、Rust `32.94 ms`）。Rust は `chacha20` で `82.38 ms`（全 13 言語最速）、Odin は `sieve`（`47.03 ms`）・`matmul`（`26.33 ms`）・`quicksort`（`79.41 ms`）の 3 種目で Native 最速。
+- **Blood 0.0.24 (`1.06×`, 4 位 / WASM `1.22×`, 3 位)**: ゼロ `unsafe` でシステム言語トップ層に肉薄。`matmul(512)` では Native `34.58 ms`（C++ `35.46 ms` を上回る `0.98×`）、さらに WASM でも **V8（`55.25 ms`）・Wasmtime（`61.26 ms`）の両ランタイムで全 13 言語中 1 位**を獲得。`chacha20(1M)` も `91.79 ms`（2 位）と `@overflow(wrap)` ＋ LLVM 生成が極めて効果的。Native（strip 後）`158.7 KiB`、WASM `9.6 KiB`（gzip `4.6 KiB`）とフットプリントも優秀。
 - **手書き Assembler (`1.11×`, 6 位) vs 現代コンパイラ**: 純粋再帰＋ビット演算の `nqueens(13)` では **`27.44 ms` で全言語最速**、サイズも **Native `8.4 KiB` / WASM `2.4 KiB`（gzip `1.2 KiB`）** と圧倒的に最小。一方、`matmul` ではスカラ SSE2 ループ（`60.32 ms`）のままなのに対し、LLVM 勢が AVX ベクトル化で `26〜35 ms` に達しており、「スカラ手書きアセンブリを現代の自動ベクトル化コンパイラが上回る」好例となった。
 - **Zig (`1.07×` Native / `1.16×` V8 WASM 1 位)**: V8 WASM 総合トップ。特に `chacha20`（`97.34 ms`）は自身の Native（`102.7 ms`）より V8 WASM が高速という逆転現象が起きた。
 
-### 6.3 MoonBit の鮮やかな対比（Native vs 線形メモリ `wasm` vs `wasm-gc`）
-- **`moonbit-gc`（WasmGC）の驚異的な効率**: ファイルサイズ **`3.2 KiB`（gzip `1.7 KiB`）は C++ WASM（`3.6 KiB`）より小さく全 WASM 中 2 位**、実行速度も V8 で **`1.31×`（6 位、自身の Native `1.41×` を上回る！）**。`nqueens(13)` では `32.55 ms` で全 WASM 中 1 位。
-- **線形メモリ `wasm`（`2.91×`）との 2.2 倍差**: `matmul(512)` で `moonbit-gc` `112.9 ms` に対し線形 `wasm` が `1087.5 ms`（9.6 倍差）となったのは、線形メモリ版での `FixedArray[Double]` 境界チェック・アドレス計算と V8 の WasmGC 配列最適化の差によるもの。
+### 6.2 WasmGC 勢の躍進 — MoonBit と Shiki がともに「WasmGC ＞ 自身の Native」を達成
+- **MoonBit (`moonbit-gc`: `1.31×` vs Native `1.41×`)**: WasmGC 版はファイルサイズ **`3.2 KiB`（gzip `1.7 KiB`）で C++ WASM（`3.6 KiB`）より小さい全 WASM 中 2 位**でありながら、V8 実行速度は自身の Native を上回る `0.93×`。`nqueens(13)` は `32.55 ms` で全 WASM 中 1 位。線形メモリ版 `moonbit`（`2.91×`）と 2.2 倍差が付いたのは `matmul(512)`（`112.9 ms` vs `1,087.5 ms`）での配列境界チェック・アドレス計算と V8 の WasmGC 配列最適化の差による。
+- **Shiki 0.13.0 (`shiki-gc`: `4.99×` vs Native `5.02×` vs WASI p1 `7.89×`)**: セルフホスト Stage 2 コンパイラ（`--pipeline core`）で Native AOT（Cranelift）・WasmGC・WASI p1 の 3 ターゲットすべてが 20/20 チェックサム完全一致で動作。
+  - **WasmGC (`41.8 KiB`, gzip `10.5 KiB`) の軽快さ**: `wasm_of_ocaml`（`46.1 KiB` + JS glue `15.5 KiB`）より小さく、`sieve(10M)` で **`188.5 ms`（Shiki Native `444.8 ms` の 2.36 倍高速）**、`quicksort(1M)` で **`171.4 ms`（Shiki Native `219.0 ms`・V Native `183.7 ms`・OCaml WASM `613.9 ms` より高速）**、`nqueens(13)` で **`40.80 ms`（Node.js V8 `46.06 ms`・OCaml Native `44.73 ms`・C++/Rust Wasmtime より高速）**を記録し、総合でも自身の Native AOT を上回った（WASM / Native = `0.99×`）。
+  - **Native AOT (`782.2 KiB` stripped) の強みと伸び代**: 実行バイナリは OCaml（`1.01 MiB`）・V（`1.15 MiB`）・OxCaml（`1.24 MiB`）・Go（`1.40 MiB`）より小型。`matmul(512)` は **`221.2 ms`** と V Native（`667.9 ms`）の **3.0 倍高速**で Node.js V8（`212.3 ms`）に肉薄し、WasmGC（`774.6 ms`）を 3.5 倍引き離した。一方、総合スコアを押し下げた主因は `chacha20(1M)`（`1,585.9 ms`）と `sieve(10M)`（`444.8 ms`）であり、64-bit `Int` 配列（バイト配列比 8 倍のメモリ帯域）＋ 32-bit ビット演算の都度マスク、および Cranelift 側での境界チェック・参照カウント除去の余地が明確に可視化された。
+  - **WasmGC における CoW（Copy-on-Write）配列の重要な知見**: `quicksort` において `mut arr: Array[Int]` を再帰呼び出しの引数として渡すと、Shiki Native では参照カウント 1 のままインプレース更新（$O(N \log N)$）される一方、Shiki WasmGC では再帰境界で CoW 複製が発火し $O(N^2)$ 化する挙動を確認した。ローカル変数上の明示スタック（64 段）による同一 Median-of-3 Hoare 分割へ統一することで `Array[Int]` の所有権を一意に保ち、WasmGC・WASI p1 ともに $O(N \log N)$（`171.4 ms` / `293.8 ms`）を回復している。
 
-### 6.4 OCaml 5.4.0 vs OxCaml 5.4.0+ox（Flambda2）と `wasm_of_ocaml`
+### 6.3 OCaml 5.4.0 vs OxCaml 5.4.0+ox（Flambda2）と `wasm_of_ocaml`
 - **同一ソースでの Flambda2 効果**: OCaml 5.4.0（`2.06×`）と全く同じソースコードを OxCaml 5.4.0+ox（`ocamlopt -O3` / Flambda2）でビルドした結果、総合 **`1.95×`** へ改善（`sieve` **-17.6%**、`nqueens` **-12.5%**、`chacha20` **-2.6%**）。なお本計測は OCaml との完全同一ロジック比較のため OxCaml 固有の `unboxed int32# / float#` 構文は使っておらず、それらを適用すればさらなる高速化余地がある。
 - **`wasm_of_ocaml`（`4.50×`、`46.1 KiB` + JS glue `15.5 KiB`）**: `sieve`（`81.0 ms`）や `nqueens`（`47.0 ms`）は Native OCaml とほぼ同等速度（`0.99×〜1.05×`）で動作する一方、31-bit タグ付き整数環境のため `chacha20` の `Int32` ボクシングが効き `2,308.6 ms` と大きく減速した。
 
-### 6.5 Go / V / Node.js の特性とスケール指数 $\alpha$
-- **Go 1.24.3**: Native `1.49×`、公式 `GOOS=wasip1` + `//go:wasmexport` による WASM も `2.32×` と堅実だが、GC・スケジューラ同梱のため WASM が **`1.55 MiB`（gzip `473.6 KiB`）** と他言語の 100 倍以上のサイズになる。
-- **V 0.5.3**: Native の `nqueens`（`27.50 ms`、2 位）・`chacha20`（`109.8 ms`）は C++ を上回る一方、`matmul`（`667.9 ms`）では配列境界チェックにより Clang の自動ベクトル化が阻害された。実験的 `-b wasm` SSA バックエンドは `13.8 KiB` と軽量だが配列ループ最適化が未成熟で `matmul` `5,329 ms` と大きく開いた。
+### 6.4 Go / V / Node.js の特性と全 13 言語のスケール健全性
+- **Go 1.24.3**: Native `1.49×`、公式 `GOOS=wasip1` + `//go:wasmexport` による WASM も `2.32×` と堅実だが、GC・スケジューラ同梱のため WASM が **`1.55 MiB`（gzip `473.6 KiB`）** と他言語の 10〜500 倍のサイズになる。
+- **V 0.5.3**: Native の `nqueens`（`27.50 ms`、2 位）・`chacha20`（`109.8 ms`）は C++ を上回る一方、`matmul`（`667.9 ms`）では配列境界チェックにより Clang の自動ベクトル化が阻害された。実験的 `-b wasm` SSA バックエンドは `13.8 KiB` と軽量だが配列ループ最適化が未成熟で `matmul` `5,329 ms`（総合 `9.82×`）と大きく開いた。
 - **Node.js 22 (V8 JIT)**: 外部依存なしの純粋 JS（TypedArray）で **総合 `2.08×`** と AOT コンパイル言語である OCaml（`2.06×`）に肉薄し、V Native（`2.20×`）を上回った。小スケール域では JIT 最適化固定費により実測指数が低めに出る（`sieve` $\alpha=0.89$、`quicksort` $\alpha=0.91$）が、大スケールでは理論どおりに収束している。
-- **全言語のスケール健全性**: `chacha20` は全 12 言語が $\alpha = 0.97〜1.03$（$R^2 > 0.999$）、`matmul` は $\alpha = 2.79〜3.20$（$R^2 > 0.996$）、`sieve` / `quicksort` は L2/L3 キャッシュ境界越えを含みつつ $\alpha \approx 1.05〜1.28$ と、全言語・全ターゲットで意図しない計算量劣化（$O(N^2)$ 化等）が一切ないことを確認できた。
+- **全 13 言語のスケール健全性**: `chacha20` は全 13 言語・全ターゲットが $\alpha = 0.97〜1.04$（$R^2 > 0.999$）、`matmul` は $\alpha = 2.79〜3.20$（$R^2 > 0.996$）、`sieve` / `quicksort` は L2/L3 キャッシュ境界越えや小スケール JIT 固定費を含みつつ $\alpha \approx 0.89〜1.28$ と、全 13 言語・全ターゲットで意図しない計算量劣化（$O(N^2)$ 化等）が一切ないことを確認できた。
 
 ---
 
@@ -361,10 +385,11 @@
 
 ```sh
 cd projects/lang-bench
-./build_all.sh
+./build_all.sh                   # 全 13 言語の Native & WASM をビルド
 node bench_runner.mjs --verify   # 全言語・全ターゲットのチェックサム一致確認
 node bench_runner.mjs            # 全スケール本計測 -> out/results.json
 node bench_wasmtime.mjs          # Wasmtime AOT クロスチェック追記
+node bench_shiki.mjs             # Shiki (Native / WasmGC / WASI p1) 計測統合
 python3 generate_bouncing_gif.py # バウンドボール比較 GIF 生成 -> reports/figures/
 python3 generate_charts.py       # グラフ 5 枚生成 -> reports/figures/
 node generate_report.mjs         # レポート生成 -> reports/benchmark-report.md

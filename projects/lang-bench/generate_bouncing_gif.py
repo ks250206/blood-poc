@@ -22,6 +22,8 @@ LANG_STYLE = {
     "cpp":        ("C++", "C++ (Clang 18)", "#2563eb", "#ffffff"),
     "rust":       ("RS",  "Rust 1.100",     "#ea580c", "#ffffff"),
     "blood":      ("BLD", "Blood 0.0.24",   "#ef4444", "#ffffff"),
+    "shiki":      ("SHK", "Shiki 0.13.0",   "#6366f1", "#ffffff"),
+    "shiki-gc":   ("SGC", "Shiki WasmGC",   "#818cf8", "#111827"),
     "zig":        ("ZIG", "Zig 0.17.1",     "#f59e0b", "#111827"),
     "odin":       ("ODN", "Odin 2026-12",   "#0ea5e9", "#ffffff"),
     "v":          ("V",   "V 0.5.3",        "#06b6d4", "#111827"),
@@ -93,18 +95,19 @@ def triangle_wave(phase):
     bounces = int(math.floor(phase))
     frac = phase - bounces
     pos = frac if (bounces % 2 == 0) else (1.0 - frac)
-    # Distance to nearest wall (0 at wall) for impact glow
     wall_dist = min(pos, 1.0 - pos)
     return pos, bounces, wall_dist
 
 def render_gif():
     native_rows, wasm_rows = compute_rankings()
-    # Common fastest reference (global fastest across Native + WASM) so Native vs WASM speeds are directly comparable!
     global_best = min(native_rows[0][1], wasm_rows[0][1])
 
     # Render at 2x supersampling then downsample for razor-sharp anti-aliased balls & text
     SS = 2
-    W, H = 1140, 708
+    max_rows = max(len(native_rows), len(wasm_rows))
+    ROW_H_PX = 42
+    W = 1140
+    H = 158 + max_rows * ROW_H_PX
     RW, RH = W * SS, H * SS
 
     BG = (15, 23, 42)          # slate-900
@@ -133,17 +136,17 @@ def render_gif():
     bd = ImageDraw.Draw(base_img)
 
     # Header
-    bd.text((28 * SS, 18 * SS), "12-Language Overall Speed Race (5-Benchmark GeoMean)", font=f_title, fill=TEXT_FG)
+    bd.text((28 * SS, 18 * SS), "13-Language Overall Speed Race (5-Benchmark GeoMean)", font=f_title, fill=TEXT_FG)
     bd.text((28 * SS, 46 * SS), "Ball velocity is strictly proportional to throughput (1 / GeoMean time vs C++ Native). Faster bounce = faster language.", font=f_sub, fill=MUTED)
 
     panels = [
         ("NATIVE (x86-64 / V8)", native_rows, 24 * SS, 544 * SS),
-        ("WEBASSEMBLY (Node.js V8)", wasm_rows, 588 * SS, 528 * SS),
+        ("WEBASSEMBLY (V8 / Wasmtime)", wasm_rows, 588 * SS, 528 * SS),
     ]
 
     # Layout metrics per panel
     TOP_Y = 80 * SS
-    ROW_H = 44 * SS
+    ROW_H = ROW_H_PX * SS
     BADGE_W = 36 * SS
     BADGE_H = 22 * SS
     BALL_R = 9 * SS
@@ -163,6 +166,8 @@ def render_gif():
             ry = TOP_Y + 42 * SS + idx * ROW_H
             cy = ry + ROW_H // 2
             abbr, label, hex_c, txt_c = LANG_STYLE[lang_id]
+            if lang_id == "shiki" and title.startswith("WEBASSEMBLY"):
+                label = "Shiki WASI"
             rgb = hex_to_rgb(hex_c)
             trgb = hex_to_rgb(txt_c)
 
@@ -179,7 +184,7 @@ def render_gif():
             bd.text((bx0 + (BADGE_W - tw) // 2, by0 + (BADGE_H - th) // 2 - 1 * SS), abbr, font=f_badge, fill=trgb)
 
             # Language name
-            name_color = (254, 202, 202) if lang_id == "blood" else TEXT_FG
+            name_color = (254, 202, 202) if lang_id == "blood" else ((199, 210, 254) if lang_id in ("shiki", "shiki-gc") else TEXT_FG)
             bd.text((bx0 + BADGE_W + 8 * SS, cy - 7 * SS), label, font=f_name, fill=name_color)
 
             # Static track background
