@@ -77,6 +77,54 @@ fn bench_matmul(n: Int, mut buf: Array[F64]) -> (Int, Array[F64]) {
   ((acc * 65536.0).to_int().unwrap(), buf)
 }
 
+fn qsort_u32(mut arr: Array[Int], lo_in: Int, hi_in: Int) -> Array[Int] {
+  let mut lo = lo_in
+  let mut hi = hi_in
+  while lo < hi {
+    let mid = lo + ((hi - lo) >> 1)
+    if arr[mid] < arr[lo] {
+      let t = arr[lo]
+      arr[lo] = arr[mid]
+      arr[mid] = t
+    }
+    if arr[hi] < arr[lo] {
+      let t = arr[lo]
+      arr[lo] = arr[hi]
+      arr[hi] = t
+    }
+    if arr[hi] < arr[mid] {
+      let t = arr[mid]
+      arr[mid] = arr[hi]
+      arr[hi] = t
+    }
+    let pivot = arr[mid]
+    let mut i = lo
+    let mut j = hi
+    while true {
+      while arr[i] < pivot { i += 1 }
+      while arr[j] > pivot { j -= 1 }
+      if i >= j { break }
+      let t = arr[i]
+      arr[i] = arr[j]
+      arr[j] = t
+      i += 1
+      j -= 1
+    }
+    if j - lo < hi - j {
+      if lo < j {
+        arr = qsort_u32(arr, lo, j)
+      }
+      lo = j + 1
+    } else {
+      if j + 1 < hi {
+        arr = qsort_u32(arr, j + 1, hi)
+      }
+      hi = j
+    }
+  }
+  arr
+}
+
 fn bench_quicksort(n: Int, mut arr: Array[Int]) -> (Int, Array[Int]) {
   if arr.len() < n {
     arr = Array.filled(n, 0)
@@ -89,54 +137,7 @@ fn bench_quicksort(n: Int, mut arr: Array[Int]) -> (Int, Array[Int]) {
     arr[i] = state
   }
   if n > 1 {
-    let mut slo = Array.filled(64, 0)
-    let mut shi = Array.filled(64, 0)
-    slo[0] = 0
-    shi[0] = n - 1
-    let mut sp = 1
-    while sp > 0 {
-      sp -= 1
-      let mut lo = slo[sp]
-      let mut hi = shi[sp]
-      while lo < hi {
-        let mid = lo + ((hi - lo) >> 1)
-        if arr[mid] < arr[lo] {
-          let t = arr[lo]; arr[lo] = arr[mid]; arr[mid] = t
-        }
-        if arr[hi] < arr[lo] {
-          let t = arr[lo]; arr[lo] = arr[hi]; arr[hi] = t
-        }
-        if arr[hi] < arr[mid] {
-          let t = arr[mid]; arr[mid] = arr[hi]; arr[hi] = t
-        }
-        let pivot = arr[mid]
-        let mut i = lo
-        let mut j = hi
-        while true {
-          while arr[i] < pivot { i += 1 }
-          while arr[j] > pivot { j -= 1 }
-          if i >= j { break }
-          let t = arr[i]; arr[i] = arr[j]; arr[j] = t
-          i += 1
-          j -= 1
-        }
-        if j - lo < hi - j {
-          if lo < j {
-            slo[sp] = lo
-            shi[sp] = j
-            sp += 1
-          }
-          lo = j + 1
-        } else {
-          if j + 1 < hi {
-            slo[sp] = j + 1
-            shi[sp] = hi
-            sp += 1
-          }
-          hi = j
-        }
-      }
-    }
+    arr = qsort_u32(arr, 0, n - 1)
   }
   let mut h = FNV_OFFSET
   let mut ok = true
