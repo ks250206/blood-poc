@@ -64,7 +64,7 @@ const LABELS = {
   cpp: 'C++ (Clang 18)',
   rust: 'Rust (1.100)',
   blood: 'Blood (0.0.24)',
-  shiki: 'Shiki (v0.14.0rc)',
+  shiki: 'Shiki (0.14.0)',
   'shiki-gc': 'Shiki (WasmGC)',
   zig: 'Zig (0.17.1)',
   odin: 'Odin (2026-12)',
@@ -88,7 +88,7 @@ const COMPILER_FLAGS = [
   ['C++', 'Ubuntu Clang 18.1.3', 'Native: `-O3 -march=native` / WASM: `--target=wasm32 -O3 -msimd128 -mbulk-memory -nostdlib`'],
   ['Rust', 'rustc 1.100.0', 'Native: `-C opt-level=3 -C lto=fat -C codegen-units=1 -C panic=abort -C target-cpu=native` / WASM: `no_std +simd128`'],
   ['Blood', 'blood 0.0.24 (LLVM/Clang 18)', 'Native: `blood build --release` / WASM: `--emit cdylib --target wasm32-unknown-unknown` (ゼロ `unsafe`)'],
-  ['Shiki', 'shiki v0.14.0rc (`main` @ `f51b995`, Stage 2 セルフホスト, `--pipeline core`)', 'Native: `--target native` (Cranelift AOT) / WASM: `--target wasm` (WASI p1 / Wasmtime) & `--target wasm-gc` (V8)'],
+  ['Shiki', 'shiki 0.14.0 (`v0.14.0` @ `d99f68cc`, Stage 2 セルフホスト, `--pipeline core`)', 'Native: `--target native` (Cranelift AOT) / WASM: `--target wasm` (WASI p1 / Wasmtime) & `--target wasm-gc` (V8)'],
   ['Zig', 'zig 0.17.1', 'Native: `-O ReleaseFast -mcpu=native` / WASM: `-target wasm32-freestanding -mcpu=generic+simd128 -O ReleaseFast`'],
   ['Odin', 'odin dev-2026-12a', 'Native: `-o:speed -microarch:native` / WASM: `-target:freestanding_wasm32 -o:speed` + `wasm-ld`'],
   ['V', 'V 0.5.3', 'Native: `-prod -cc clang -cflags "-O3 -march=native"` / WASM: `-b wasm -prod` (実験的 SSA WASM バックエンド)'],
@@ -304,11 +304,11 @@ md += `- **Blood 0.0.24 (\`1.06×\`, 4 位 / WASM \`1.22×\`, 3 位)**: ゼロ \
 md += `- **手書き Assembler (\`1.11×\`, 6 位) vs 現代コンパイラ**: 純粋再帰＋ビット演算の \`nqueens(13)\` では **\`27.44 ms\` で全言語最速**、サイズも **Native \`8.4 KiB\` / WASM \`2.4 KiB\`（gzip \`1.2 KiB\`）** と圧倒的に最小。一方、\`matmul\` ではスカラ SSE2 ループ（\`60.32 ms\`）のままなのに対し、LLVM 勢が AVX ベクトル化で \`26〜35 ms\` に達しており、「スカラ手書きアセンブリを現代の自動ベクトル化コンパイラが上回る」好例となった。\n`;
 md += `- **Zig (\`1.07×\` Native / \`1.16×\` V8 WASM 1 位)**: V8 WASM 総合トップ。特に \`chacha20\`（\`97.34 ms\`）は自身の Native（\`102.7 ms\`）より V8 WASM が高速という逆転現象が起きた。\n\n`;
 
-md += `### 6.2 MoonBit と Shiki v0.14.0rc — 新世代コンパイラの Native / WasmGC / WASI 比較\n`;
+md += `### 6.2 MoonBit と Shiki 0.14.0 — 新世代コンパイラの Native / WasmGC / WASI 比較\n`;
 md += `- **MoonBit (\`moonbit-gc\`: \`1.31×\` vs Native \`1.41×\`)**: WasmGC 版はファイルサイズ **\`3.2 KiB\`（gzip \`1.7 KiB\`）で C++ WASM（\`3.6 KiB\`）より小さい全 WASM 中 2 位**でありながら、V8 実行速度は自身の Native を上回る \`0.93×\`。\`nqueens(13)\` は \`32.55 ms\` で全 WASM 中 1 位。線形メモリ版 \`moonbit\`（\`2.91×\`）と 2.2 倍差が付いたのは \`matmul(512)\`（\`112.9 ms\` vs \`1,087.5 ms\`）での配列境界チェック・アドレス計算と V8 の WasmGC 配列最適化の差による。\n`;
-md += `- **Shiki v0.14.0rc (Native \`2.48×\` / WasmGC \`5.21×\` / WASI p1 \`7.07×\`)**: セルフホスト Stage 2 コンパイラ（\`--pipeline core\`）で Native AOT（Cranelift）・WasmGC・WASI p1 の 3 ターゲットすべてが完全同一ソース・20/20 チェックサム完全一致で動作。\n`;
-md += `  - **Native AOT (\`2.48×\`, \`814.2 KiB\` stripped) の躍進**: V Native（\`2.20×\`）・Node.js（\`2.08×\`）・OCaml（\`2.06×\`）の直後に到達し、実行バイナリサイズも OCaml（\`1.01 MiB\`）・V（\`1.15 MiB\`）・OxCaml（\`1.24 MiB\`）・Go（\`1.40 MiB\`）より小型。特に **\`matmul(512)\` は \`95.3 ms\`** と F64 AXPY ペアベクトル化が強く効き、**Go（\`116.1 ms\`）・OCaml（\`152.6 ms\`）・MoonBit（\`154.9 ms\`）・OxCaml（\`162.2 ms\`）・Node.js（\`212.3 ms\`）・V（\`667.9 ms\`）のすべてを上回る全 13 言語中 7 位**を記録した。さらに Bool マーキングループのバージョン化で \`sieve(10M)\` が **\`110.0 ms\`**、整数リーフ関数のインライン化で \`chacha20(1M)\` が **\`420.4 ms\`**（OCaml \`409.5 ms\`・OxCaml \`398.7 ms\` 帯）まで到達している。\n`;
-md += `  - **WasmGC (\`39.8 KiB\`, gzip \`10.2 KiB\`) と WASI p1 (\`156.1 KiB\`, gzip \`20.3 KiB\`)**: WasmGC は 40 KiB 未満で \`wasm_of_ocaml\`（\`46.1 KiB\` + JS glue \`15.5 KiB\`）より小型。プライベート Wasm 呼び出しをまたぐ配列所有権引き継ぎにより、Native 版と完全同一の純粋再帰 \`qsort_u32\` が CoW 複製なしで $O(N \\log N)$ 動作し、**\`quicksort(1M)\` で WasmGC \`134.2 ms\`**（Shiki Native \`223.6 ms\`・Go WASM \`149.1 ms\`・V Native \`183.7 ms\`・MoonBit 線形 WASM \`228.3 ms\`・OCaml WASM \`613.9 ms\` より高速）および WASI p1 \`193.8 ms\` を記録した。\`nqueens(13)\` でも WasmGC \`53.0 ms\` が自身の Native（\`58.6 ms\`）を上回っている。一方、Wasm 側には Native 向けの F64 AXPY ベクトル化・整数ループ特化が未適用のため、\`matmul\`（\`772.0 ms\`）・\`chacha20\`（\`1,945.6 ms\`）が Native との差の主因となっている。\n\n`;
+md += `- **Shiki 0.14.0 (Native \`1.84×\` / WasmGC \`2.45×\` / WASI p1 \`3.39×\`)**: セルフホスト Stage 2 コンパイラ（\`--pipeline core\`）で Native AOT（Cranelift）・WasmGC・WASI p1 の 3 ターゲットすべてが完全同一ソース・20/20 チェックサム完全一致で動作。\n`;
+md += `  - **Native AOT (\`1.84×\`, 全 13 言語中 9 位 / \`806.2 KiB\` stripped)**: **OxCaml（\`1.95×\`）・OCaml（\`2.06×\`）・Node.js V8（\`2.08×\`）・V（\`2.20×\`）の 4 言語すべてを上回り、Go（\`1.49×\`）・MoonBit（\`1.41×\`）の直後**に到達。実行バイナリサイズも OCaml（\`1.01 MiB\`）・V（\`1.15 MiB\`）・OxCaml（\`1.24 MiB\`）・Go（\`1.40 MiB\`）より小型。特に **\`matmul(512)\` は \`75.8 ms\`** と F64 AXPY ベクトル化＋汎用ループ配列プロモーションが強く効き、**Go（\`116.1 ms\`）・OCaml（\`152.6 ms\`）・MoonBit（\`154.9 ms\`）・OxCaml（\`162.2 ms\`）・Node.js（\`212.3 ms\`）・V（\`667.9 ms\`）を圧倒する全 13 言語中 7 位**（手書き x86-64 アセンブリ \`60.3 ms\` に迫る水準）。さらにレンジ解析＋\`i32\` 狭幅化・fast-entry 呼び出し最適化により \`chacha20(1M)\` が **\`206.7 ms\`**（Node.js \`273.2 ms\`・OxCaml \`398.7 ms\`・OCaml \`409.5 ms\` より高速）、\`quicksort(1M)\` が **\`137.7 ms\`**（V Native \`183.7 ms\` より高速）、\`sieve(10M)\` が **\`106.8 ms\`** を記録した。\n`;
+md += `  - **WasmGC (\`2.45×\`, 全 WASM 中 9 位 / \`29.2 KiB\`, gzip \`8.3 KiB\`) と WASI p1 (\`3.39×\` / \`92.4 KiB\`, gzip \`15.2 KiB\`)**: WasmGC は **Go WASM（\`2.32×\`）とほぼ互角の速度を 1/54 のファイルサイズ（\`29.2 KiB\` vs \`1.55 MiB\`）で達成**し、MoonBit 線形 WASM（\`2.91×\`）・OCaml \`wasm_of_ocaml\`（\`4.50×\`）・V WASM（\`9.82×\`）のすべてを上回った。リーフ特化＋\`i32.rotl\` 生成により **\`chacha20(1M)\` は WasmGC \`138.4 ms\`（C++ WASM \`192.7 ms\`・Go WASM \`254.5 ms\`・Shiki Native \`206.7 ms\` より高速！）、WASI p1 でも \`165.8 ms\`（C++ Wasmtime \`187.6 ms\` より高速）**を記録。さらにプライベート Wasm 呼び出しをまたぐ配列所有権引き継ぎにより、純粋再帰 \`qsort_u32\` がそのまま $O(N \\log N)$ で動作し **\`quicksort(1M)\` \`130.4 ms\`**（Go WASM \`149.1 ms\`・Shiki Native \`137.7 ms\` より高速）、F64 NaN 遅延正規化＋支配境界チェック削減で \`matmul(512)\` も \`305.2 ms\` まで短縮された。\n\n`;
 
 md += `### 6.3 OCaml 5.4.0 vs OxCaml 5.4.0+ox（Flambda2）と \`wasm_of_ocaml\`\n`;
 md += `- **同一ソースでの Flambda2 効果**: OCaml 5.4.0（\`2.06×\`）と全く同じソースコードを OxCaml 5.4.0+ox（\`ocamlopt -O3\` / Flambda2）でビルドした結果、総合 **\`1.95×\`** へ改善（\`sieve\` **-17.6%**、\`nqueens\` **-12.5%**、\`chacha20\` **-2.6%**）。なお本計測は OCaml との完全同一ロジック比較のため OxCaml 固有の \`unboxed int32# / float#\` 構文は使っておらず、それらを適用すればさらなる高速化余地がある。\n`;
