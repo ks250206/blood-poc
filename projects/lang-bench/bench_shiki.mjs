@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Measure Shiki v0.14.0 (Stage 2 Native AOT, WASI p1 on Wasmtime, WasmGC on Node.js V8)
+// Measure Shiki v0.14.1 (Stage 2 Native AOT, WASI p1 on Wasmtime, WasmGC on Node.js V8)
 // and merge verified results + binary/WASM sizes into out/results.json.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -82,7 +82,7 @@ async function main() {
 
   // 2. Measure Shiki Native AOT
   if (existsSync(natPath)) {
-    console.log('=== Measuring Shiki v0.14.0 Native AOT ===');
+    console.log('=== Measuring Shiki v0.14.1 Native AOT ===');
     results.native.shiki = {};
     for (const b of results.benchmarks) {
       results.native.shiki[b.name] = {};
@@ -107,7 +107,7 @@ async function main() {
 
   // 3. Measure Shiki WasmGC on Node.js V8
   if (existsSync(gcPath) && existsSync(SHIKI_HOST_MJS)) {
-    console.log('\n=== Measuring Shiki v0.14.0 WasmGC (Node.js V8) ===');
+    console.log('\n=== Measuring Shiki v0.14.1 WasmGC (Node.js V8) ===');
     const hostMod = await import(pathToFileURL(SHIKI_HOST_MJS).href);
     const wasmBytes = readFileSync(gcPath);
     let captured = '';
@@ -121,7 +121,7 @@ async function main() {
 
   // 4. Measure Shiki WASI p1 on Wasmtime 52.0.1 AOT
   if (existsSync(wasiPath)) {
-    console.log('\n=== Measuring Shiki v0.14.0 WASI p1 (Wasmtime 52 AOT) ===');
+    console.log('\n=== Measuring Shiki v0.14.1 WASI p1 (Wasmtime 52 AOT) ===');
     const cwasmPath = join(CWASM, 'shiki.cwasm');
     const wtFlags = ['-W', 'gc=y,function-references=y,exceptions=y,max-wasm-stack=8388608'];
     execFileSync(WASMTIME, ['compile', ...wtFlags, wasiPath, '-o', cwasmPath], { stdio: 'pipe' });
@@ -147,7 +147,7 @@ async function main() {
   }
 
   writeFileSync(RESULTS_PATH, JSON.stringify(results, null, 2));
-  console.log('\nUpdated out/results.json with Shiki v0.14.0 measurements!');
+  console.log('\nUpdated out/results.json with Shiki v0.14.1 measurements!');
 }
 
 main().catch((err) => {

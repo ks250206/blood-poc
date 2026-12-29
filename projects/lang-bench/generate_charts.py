@@ -37,7 +37,7 @@ LANG_META = {
     "cpp":        ("C++ (Clang 18)",   "#2563eb"),
     "rust":       ("Rust (1.100)",     "#ea580c"),
     "blood":      ("Blood (0.0.24)",   "#dc2626"),
-    "shiki":      ("Shiki (0.14.0)",   "#4f46e5"),
+    "shiki":      ("Shiki (0.14.1)",   "#4f46e5"),
     "shiki-gc":   ("Shiki (WasmGC)",   "#818cf8"),
     "zig":        ("Zig (0.17.1)",     "#f59e0b"),
     "odin":       ("Odin (2026-12)",   "#0284c7"),
