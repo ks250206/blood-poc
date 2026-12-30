@@ -22,7 +22,7 @@ LANG_STYLE = {
     "cpp":        ("C++", "C++ (Clang 18)", "#2563eb", "#ffffff"),
     "rust":       ("RS",  "Rust 1.100",     "#ea580c", "#ffffff"),
     "blood":      ("BLD", "Blood 0.0.24",   "#ef4444", "#ffffff"),
-    "shiki":      ("SHK", "Shiki 0.14.1",   "#6366f1", "#ffffff"),
+    "shiki":      ("SHK", "Shiki 0.14.2",   "#6366f1", "#ffffff"),
     "shiki-gc":   ("SGC", "Shiki WasmGC",   "#818cf8", "#111827"),
     "zig":        ("ZIG", "Zig 0.17.1",     "#f59e0b", "#111827"),
     "odin":       ("ODN", "Odin 2026-12",   "#0ea5e9", "#ffffff"),
